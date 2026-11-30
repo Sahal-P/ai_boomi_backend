@@ -8,15 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from finboy.core.config import Settings
-from finboy.services.billing import contact, plans
-from finboy.services.billing.payu import CHECKOUT_URLS
-
-
-class ContactView(BaseModel):
-    # Masked: "s•••@example.in", "•••• 4821".
-    email: str | None
-    phone: str | None
-    phone_from_whatsapp: bool
+from finboy.services.billing import checkout, plans
 
 
 class PlanView(BaseModel):
@@ -29,10 +21,7 @@ class PlanView(BaseModel):
     grace_until: datetime | None
     price_minor: int
     can_pay: bool
-    autopay_available: bool
-    # PayU's checkout origin, so the web app can warm the connection before Pay is tapped.
-    checkout_origin: Literal["https://test.payu.in", "https://secure.payu.in"]
-    contact: ContactView
+    autopay_status: str | None
 
 
 def plan_view(
@@ -43,11 +32,7 @@ def plan_view(
         return None
     now = now or datetime.now(UTC)
     plan = plans.plan_for(session, settings, user_id, now)
-    known = (
-        contact.stored(session, settings, user_id)
-        if plan.state != "included"
-        else contact.Contact(None, None)
-    )
+    enrollment = checkout.open_enrollment(session, user_id) if plan.state != "included" else None
     return PlanView(
         state=plan.state,
         premium=plan.premium,
@@ -57,12 +42,6 @@ def plan_view(
         next_charge_on=plan.next_charge_on,
         grace_until=plan.grace_until,
         price_minor=plans.PRICE_MINOR,
-        can_pay=plan.can_pay(now),
-        autopay_available=settings.payu_autopay_enabled,
-        checkout_origin=CHECKOUT_URLS[settings.payu_environment].removesuffix("/_payment"),  # type: ignore[arg-type]
-        contact=ContactView(
-            email=known.masked_email,
-            phone=known.masked_phone,
-            phone_from_whatsapp=known.phone_from_whatsapp,
-        ),
+        can_pay=settings.billing_checkout_enabled and plan.can_pay(now),
+        autopay_status=enrollment.status if enrollment else None,
     )

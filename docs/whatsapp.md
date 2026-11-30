@@ -470,6 +470,9 @@ import or merges records.
 
 ## Premium (2 November 2026)
 
+The [Razorpay cutover](subscription-round/razorpay.md) sets the ₹99 monthly AutoPay price in
+English, Hindi and Malayalam. Existing WhatsApp links open that checkout.
+
 Specified in the [subscription round contract](subscription-round/contract.md). Only while
 `BILLING_ENABLED` is true, and only for self-serve households on the Free plan (pilot households
 and the owner are always included):

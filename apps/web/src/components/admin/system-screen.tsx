@@ -43,7 +43,7 @@ function Body({ data }: { data: SystemStatus }) {
               ["Schema", `${SCHEMA[data.schema_status]} · ${data.schema_head}`],
               ["Imports running", data.active_imports === null ? "—" : count(data.active_imports)],
               ["Payments still open", data.open_payments === null ? "—" : count(data.open_payments)],
-              ["PayU", data.payu_environment === "production" ? "Live" : "Test"],
+              ["Razorpay", data.razorpay_mode === "live" ? "Live" : "Test"],
             ]}
           />
         </Panel>

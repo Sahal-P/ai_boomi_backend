@@ -31,11 +31,10 @@ preview text or voice. Saving a previewed or manual transaction writes a `manual
 event through the shared import pipeline and confirms it with a versioned decision.
 See the [sign-up contract](signup-round/contract.md).
 
-`services/billing` owns FinBoy Premium (off until `BILLING_ENABLED`): the plan each household is
-on (trial, paid, grace, free or included), PayU's signed checkout and its hash-checked results,
-encrypted receipt contact details, pay links and the 15-minute renewal timer. `PremiumUser`
-(`api/deps.py`) gates Ask, voice and statement import; the plan rides on the session. See the
-[subscription contract](subscription-round/contract.md).
+`services/billing` owns FinBoy Premium, Razorpay Subscriptions, signed checkout confirmation,
+and invoice reconciliation. PostgreSQL holds enrollment, entitlement, payment history and
+webhook delivery markers. Premium access rides on the household session. See the
+[Razorpay billing contract](subscription-round/razorpay.md).
 
 `services/admin` owns the admin panel (`/admin` on the web, `/api/v1/admin/*` on the API):
 admin accounts (scrypt passwords, lockout, a server CLI), server-side admin sessions (only a

@@ -6,15 +6,19 @@ from uuid import UUID, uuid4
 
 import pytest
 from finboy.core.config import LOCAL_USER_ID, Settings
-from finboy.db.models.billing import BillingPayment, BillingProfile, Subscription
+from finboy.db.models.billing import (
+    BillingPayment,
+    BillingProfile,
+    RazorpayEnrollment,
+    Subscription,
+)
 from finboy.db.models.core import User
 from finboy.db.session import build_engine
-from finboy.services.billing.payu import response_hash
 from sqlalchemy import delete
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
-from .support import ENCRYPTION_KEY, KEY, SALT
+from .support import ENCRYPTION_KEY, GATEWAY
 
 # Households each test made, removed with their billing rows afterwards.
 CREATED: list[UUID] = []
@@ -43,11 +47,8 @@ def local_settings(**changes: object) -> Settings:
             "billing_enabled": True,
             "billing_launch_date": None,
             "billing_owner_included": False,
-            "payu_environment": "test",
-            "payu_merchant_key": KEY,
-            "payu_merchant_salt": SALT,
-            "payu_autopay_enabled": False,
-            "api_public_url": "http://127.0.0.1:8071",
+            "billing_checkout_enabled": True,
+            **GATEWAY,
             **changes,
         },
     )
@@ -64,6 +65,9 @@ def open_world() -> Iterator[tuple[Settings, sessionmaker]]:
         with pg() as session:
             for user_id in [*CREATED, LOCAL_USER_ID]:
                 session.execute(delete(BillingPayment).where(BillingPayment.user_id == user_id))
+                session.execute(
+                    delete(RazorpayEnrollment).where(RazorpayEnrollment.user_id == user_id)
+                )
                 session.execute(delete(Subscription).where(Subscription.user_id == user_id))
                 session.execute(delete(BillingProfile).where(BillingProfile.user_id == user_id))
             for user_id in CREATED:
@@ -84,22 +88,3 @@ def household(pg: sessionmaker, *, joined_days_ago: int) -> UUID:
         session.commit()
         CREATED.append(user.id)
         return user.id
-
-
-def result(txnid: str, **overrides: str) -> dict[str, str]:
-    fields = {
-        "key": KEY,
-        "txnid": txnid,
-        "amount": "299.00",
-        "productinfo": "FinBoy Premium monthly",
-        "firstname": "FinBoy",
-        "email": "someone@example.in",
-        "status": "success",
-        "mihpayid": str(int(uuid4().int % 10**15)),
-        "mode": "UPI",
-        "payment_source": "payu",
-        "error": "E000",
-    }
-    fields.update(overrides)
-    fields["hash"] = response_hash(fields, SALT)
-    return fields

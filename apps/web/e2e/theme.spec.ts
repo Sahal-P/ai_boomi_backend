@@ -247,8 +247,8 @@ test.describe("Premium on the Free plan", () => {
 
   test("the upgrade sheet keeps contrast and the blur budget", async ({ page }) => {
     await page.goto("/plan");
-    await page.getByRole("button", { name: "Pay ₹299" }).click();
-    await expect(page.getByRole("dialog", { name: "₹299 / month" })).toBeVisible();
+    await page.getByRole("button", { name: "Set up AutoPay" }).click();
+    await expect(page.getByRole("dialog", { name: "₹99 / month" })).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(await contrastFailures(page)).toEqual([]);
     expect(await blurredLayersInView(page)).toBeLessThanOrEqual(3);

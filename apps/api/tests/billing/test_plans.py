@@ -41,7 +41,7 @@ def subscription(**changes: object) -> SimpleNamespace:
 
 
 def test_everyone_is_included_while_billing_is_off() -> None:
-    settings = billing_settings(billing_enabled=False)
+    settings = billing_settings(billing_enabled=False, billing_checkout_enabled=False)
     plan = plans.plan_for(session_with(household()), settings, uuid4(), NOW)
     assert plan.state == "included" and plan.premium and not plan.can_pay(NOW)
 
@@ -59,7 +59,7 @@ def test_thirty_days_from_sign_up_then_free() -> None:
     settings = billing_settings()
     plan = plans.plan_for(session_with(household()), settings, uuid4(), NOW)
     assert plan.state == "trial" and plan.trial_ends_at == SIGNED_UP + timedelta(days=30)
-    assert plan.can_pay(NOW)  # 11 days left, plus a month: within the pay-ahead window
+    assert plan.can_pay(NOW)
     later = NOW + timedelta(days=12)
     plan = plans.plan_for(session_with(household()), settings, uuid4(), later)
     assert plan.state == "free" and not plan.premium and plan.can_pay(later)
@@ -80,7 +80,7 @@ def test_paid_grace_and_autopay_states() -> None:
     assert plan.state == "active" and plan.can_pay(after_trial)
     ahead = subscription(paid_through=after_trial + timedelta(days=40))
     plan = plans.plan_for(session_with(household(), ahead), settings, uuid4(), after_trial)
-    assert not plan.can_pay(after_trial)  # already paid more than 35 days ahead
+    assert plan.can_pay(after_trial)  # subscription can start after paid coverage
     autopay = subscription(
         paid_through=after_trial + timedelta(days=5), renewal="autopay", next_charge_on=date.today()
     )
@@ -92,7 +92,7 @@ def test_paid_grace_and_autopay_states() -> None:
         renewal="autopay",
     )
     plan = plans.plan_for(session_with(household(), grace), settings, uuid4(), after_trial)
-    assert plan.state == "grace" and plan.premium and plan.can_pay(after_trial)
+    assert plan.state == "grace" and plan.premium and not plan.can_pay(after_trial)
 
 
 def test_a_payment_never_starts_inside_time_already_covered() -> None:
@@ -126,23 +126,10 @@ def test_premium_features_refuse_the_free_plan() -> None:
         plans.require_premium(free, settings, uuid4())
     assert refused.value.code == "premium_required" and refused.value.status == 402
     plans.require_premium(
-        session_with(household()), billing_settings(billing_enabled=False), uuid4()
+        session_with(household()),
+        billing_settings(billing_enabled=False, billing_checkout_enabled=False),
+        uuid4(),
     )
-
-
-@pytest.mark.parametrize(
-    ("typed", "kept"),
-    [
-        ("someone@example.in", "someone@example.in"),
-        ("  first.last_1-x@mail.example.co.in ", "first.last_1-x@mail.example.co.in"),
-        ("plus+tag@example.in", None),  # PayU does not accept "+"
-        ("two..dots@example.in", None),
-        ("no-at-sign.example.in", None),
-        ("a" * 45 + "@ex.in", None),  # over PayU's 50 characters
-    ],
-)
-def test_emails_follow_what_payu_accepts(typed: str, kept: str | None) -> None:
-    assert contact.clean_email(typed) == kept
 
 
 @pytest.mark.parametrize(
@@ -165,14 +152,6 @@ def test_phones(typed: str, kept: str | None) -> None:
 def test_contact_is_shown_masked() -> None:
     known = contact.Contact("someone@example.in", "9876543210")
     assert known.masked_email == "s•••@example.in" and known.masked_phone == "•••• 3210"
-
-
-def test_saving_rejects_bad_contact_before_touching_the_database() -> None:
-    session = MagicMock()
-    with pytest.raises(AccessError) as refused:
-        contact.save(session, billing_settings(), uuid4(), email="not-an-email", phone=None)
-    assert refused.value.code == "invalid_contact"
-    session.get.assert_not_called()
 
 
 def link_session(epoch: int = 3, **changes: object) -> MagicMock:

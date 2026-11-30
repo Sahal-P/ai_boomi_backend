@@ -277,7 +277,7 @@ def payment_row(payment: BillingPayment, name: str | None) -> PaymentRow:
         kind=payment.kind,
         mode=payment.mode,
         txnid=payment.txnid,
-        payu_id=payment.payu_id,
+        provider_reference=payment.razorpay_payment_id or payment.payu_id,
         error_code=payment.error_code,
         covers_to=payment.covers_to,
     )

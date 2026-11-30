@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PlanScreen } from "@/components/billing/plan-screen";
 import { LoadingPanel } from "@/components/feedback/states";
 
-// PayU checks that payments come from the registered website: share only the origin with it.
+// Razorpay checks that payments come from the registered website: share only the origin with it.
 export const metadata: Metadata = { title: "Your plan", referrer: "strict-origin" };
 
 export default function PlanPage() {

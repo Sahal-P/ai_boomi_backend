@@ -19,7 +19,7 @@ from finboy.db.models.advisor import (
     AdvisorThread,
     HouseholdMemory,
 )
-from finboy.db.models.billing import BillingProfile, Subscription
+from finboy.db.models.billing import BillingProfile, RazorpayEnrollment, Subscription
 from finboy.db.models.changes import RecordChangeSet
 from finboy.db.models.core import User
 from finboy.db.models.ledger import (
@@ -204,6 +204,7 @@ def remove_sign_in(session: Session, user_id: UUID) -> None:
     # The payer's encrypted contact and the plan go too; payment rows stay as sales records.
     session.execute(delete(BillingProfile).where(BillingProfile.user_id == user_id))
     session.execute(delete(Subscription).where(Subscription.user_id == user_id))
+    session.execute(delete(RazorpayEnrollment).where(RazorpayEnrollment.user_id == user_id))
 
 
 def discard_pending(session: Session, user_id: UUID) -> None:

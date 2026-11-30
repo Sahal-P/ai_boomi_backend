@@ -1,11 +1,7 @@
 import { z } from "zod";
 import { jsonBody, requestJson } from "./http.ts";
 
-// FinBoy Premium (docs/subscription-round/contract.md). The PayU salt never reaches the browser;
-// the API returns a form it has already signed, and the browser only posts it to PayU.
-
 const instant = z.iso.datetime({ offset: true });
-export const PAYU_ACTIONS = ["https://test.payu.in/_payment", "https://secure.payu.in/_payment"] as const;
 
 export const planSchema = z.object({
   state: z.enum(["included", "trial", "active", "grace", "free"]),
@@ -17,26 +13,21 @@ export const planSchema = z.object({
   grace_until: instant.nullable(),
   price_minor: z.number().int().positive(),
   can_pay: z.boolean(),
-  autopay_available: z.boolean(),
-  checkout_origin: z.enum(["https://test.payu.in", "https://secure.payu.in"]),
-  contact: z.object({
-    // Masked by the API: "s•••@example.in", "•••• 4821".
-    email: z.string().max(80).nullable(),
-    phone: z.string().max(40).nullable(),
-    phone_from_whatsapp: z.boolean(),
-  }),
+  autopay_status: z.enum(["created", "authenticated", "active", "pending", "halted", "paused", "resumed"]).nullable().default(null),
 });
 export type Plan = z.infer<typeof planSchema>;
 
 const checkoutSchema = z.object({
-  payment_id: z.uuid(),
-  action: z.enum(PAYU_ACTIONS),
-  fields: z.record(z.string().regex(/^[A-Za-z0-9_]{1,32}$/), z.string().max(2048)),
+  checkout_id: z.uuid(),
+  key_id: z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]+$/),
+  subscription_id: z.string().regex(/^sub_[A-Za-z0-9]{1,40}$/),
+  first_charge_at: instant.nullable(),
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
 
 const receiptSchema = z.object({
-  status: z.enum(["started", "scheduled", "pending", "paid", "failed", "abandoned"]),
+  status: z.enum(["started", "scheduled", "pending", "paid", "failed", "abandoned", "cancelled"]),
+  first_charge_at: instant.nullable().default(null),
   covers_to: instant.nullable(),
   autopay: z.boolean(),
 });
@@ -65,35 +56,31 @@ const linkSchema = z.object({
 });
 export type PayLink = z.infer<typeof linkSchema>;
 
-export type ContactInput = { email?: string | undefined; phone?: string | undefined };
+export type Confirmation = {
+  checkout_id: string;
+  razorpay_subscription_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+};
 
-function contactBody(contact: ContactInput) {
-  return {
-    ...(contact.email?.trim() ? { email: contact.email.trim() } : {}),
-    ...(contact.phone?.trim() ? { phone: contact.phone.trim() } : {}),
-  };
-}
+export const startCheckout = () =>
+  requestJson("/api/v1/billing/checkout", checkoutSchema, {
+    method: "POST", ...jsonBody({ provider: "razorpay" }),
+  });
 
-export const startCheckout = (contact: ContactInput) =>
-  requestJson("/api/v1/billing/checkout", checkoutSchema, { method: "POST", ...jsonBody(contactBody(contact)) });
+export const confirmCheckout = (confirmation: Confirmation, token?: string) =>
+  requestJson(token ? "/api/v1/billing/link/checkout/confirm" : "/api/v1/billing/checkout/confirm",
+    receiptSchema, { method: "POST", ...jsonBody({ ...confirmation, ...(token ? { token } : {}) }), timeoutMs: 15_000 });
 
 export const getReceipt = (paymentId: string, signal?: AbortSignal) =>
   requestJson("/api/v1/billing/receipt", receiptSchema, {
     method: "POST",
     ...jsonBody({ payment_id: paymentId }),
     signal,
-    // A pending UPI payment may be checked with PayU on the way.
-    timeoutMs: 15_000,
   });
 
 export const listPayments = (signal?: AbortSignal) =>
   requestJson("/api/v1/billing/payments", z.object({ payments: z.array(paymentSchema).max(24) }), { signal });
-
-export const updateContact = (contact: ContactInput) =>
-  requestJson("/api/v1/billing/contact", planSchema.shape.contact, {
-    method: "PATCH",
-    ...jsonBody(contactBody(contact)),
-  });
 
 export const cancelAutopay = () =>
   requestJson("/api/v1/billing/autopay/cancel", planSchema, { method: "POST", timeoutMs: 20_000 });
@@ -101,8 +88,8 @@ export const cancelAutopay = () =>
 export const getPayLink = (token: string, signal?: AbortSignal) =>
   requestJson("/api/v1/billing/link", linkSchema, { method: "POST", ...jsonBody({ token }), signal });
 
-export const startLinkCheckout = (token: string, contact: ContactInput) =>
+export const startLinkCheckout = (token: string) =>
   requestJson("/api/v1/billing/link/checkout", checkoutSchema, {
     method: "POST",
-    ...jsonBody({ token, ...contactBody(contact) }),
+    ...jsonBody({ token, provider: "razorpay" }),
   });

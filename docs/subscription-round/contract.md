@@ -1,5 +1,8 @@
 # Subscription round — contract (2 November 2026)
 
+Historical PayU contract. [Razorpay billing](razorpay.md) describes the current provider, price,
+interfaces and rollout.
+
 FinBoy gets a paid plan: **FinBoy Premium, ₹299 a month**, paid through **PayU India**. Every
 household gets 30 days of Premium, then chooses whether to subscribe. Households that do not
 subscribe keep a Free plan; nothing they recorded is ever locked away.

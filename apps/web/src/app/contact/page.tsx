@@ -50,7 +50,7 @@ export default function ContactPage() {
 
       <h2>About a payment</h2>
       <p>
-        Tell us the date and amount, and PayU&apos;s reference if you have it. Never send your card
+        Tell us the date and amount, and Razorpay&apos;s reference if you have it. Never send your card
         number, UPI PIN, OTP or bank password: FinBoy will never ask for them.
       </p>
 

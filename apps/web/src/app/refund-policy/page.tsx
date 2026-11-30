@@ -19,7 +19,7 @@ export default function RefundPolicyPage() {
   return (
     <LegalPage title="Cancellation and refund policy" updated="2 November 2026">
       <p>
-        FinBoy Premium costs {PREMIUM_PRICE} a month and is paid one month at a time (see{" "}
+        FinBoy Premium costs {PREMIUM_PRICE} a month and renews monthly through Razorpay AutoPay (see{" "}
         <Link href="/pricing" className="font-semibold underline underline-offset-4">
           Pricing
         </Link>
@@ -52,7 +52,7 @@ export default function RefundPolicyPage() {
         </li>
         <li>If we stop offering Premium, we&apos;ll refund any month you paid for but can&apos;t use.</li>
         <li>
-          Refunds go back to the way you paid, through PayU, and usually reach you within 5–7
+          Refunds go back to the way you paid, through Razorpay, and usually reach you within 5–7
           working days of being issued.
         </li>
       </ul>

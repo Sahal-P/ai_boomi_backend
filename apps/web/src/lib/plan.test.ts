@@ -19,11 +19,9 @@ function plan(overrides: Partial<Plan> = {}): Plan {
     renewal: null,
     next_charge_on: null,
     grace_until: null,
-    price_minor: 29900,
+    price_minor: 9900,
     can_pay: true,
-    autopay_available: false,
-    checkout_origin: "https://test.payu.in",
-    contact: { email: null, phone: "•••• 4821", phone_from_whatsapp: true },
+    autopay_status: null,
     ...overrides,
   });
 }
@@ -35,7 +33,7 @@ test("days left count calendar days in India, so the last day says 'ends today'"
   assert.equal(daysLeft("2026-12-01T20:00:00Z", NOW), 7);
   assert.equal(shortDate("2026-12-01T20:00:00Z"), "2 Dec");
   assert.equal(shortDate("2026-12-02"), "2 Dec");
-  assert.equal(rupees(29900), "₹299");
+  assert.equal(rupees(9900), "₹99");
 });
 
 test("the account menu names every plan state in a few words", () => {
@@ -80,11 +78,11 @@ test("money paid during the trial starts counting when the trial ends", () => {
   assert.equal(premiumUntil(plan({ paid_through: "2027-01-02T00:00:00+05:30" })), "2027-01-02T00:00:00+05:30");
   assert.equal(
     startsLine(plan(), NOW),
-    "Your free trial continues until 2 Dec; your first paid month starts then.",
+    "Your free trial continues until 2 Dec. Your first ₹99 debit is due then.",
   );
   assert.equal(
     startsLine(plan({ state: "active", paid_through: "2026-12-20T00:00:00+05:30" }), NOW),
-    "Your next month starts on 20 Dec, when this one ends.",
+    "Your first ₹99 debit is due on 20 Dec, when your current coverage ends.",
   );
   assert.equal(startsLine(plan({ state: "free", trial_ends_at: "2026-11-01T00:00:00+05:30" }), NOW), null);
   assert.equal(payDate("2026-12-02T00:00:00+05:30", "en"), "2 Dec");
@@ -109,13 +107,17 @@ test("older sessions without a plan still parse, as billing off", () => {
   assert.equal(sessionSchema.parse({ ...session, plan: plan() }).plan?.state, "trial");
 });
 
-test("a checkout is posted only to PayU's own checkout addresses", async (t) => {
-  const reply = (action: string) =>
-    Response.json({ payment_id: "6f1f3c1e-8a59-4d55-9a4e-3f5d2a1b0c9d", action, fields: { key: "k", hash: "h" } });
-  t.mock.method(globalThis, "fetch", async () => reply("https://secure.payu.in/_payment"));
-  assert.equal((await startCheckout({ email: " a@b.in " })).action, "https://secure.payu.in/_payment");
-  t.mock.method(globalThis, "fetch", async () => reply("https://payu.example.com/_payment"));
-  await assert.rejects(startCheckout({}), (error: unknown) => error instanceof ApiError);
+test("checkout accepts Razorpay public identifiers", async (t) => {
+  const reply = (key_id: string) => Response.json({
+    checkout_id: "6f1f3c1e-8a59-4d55-9a4e-3f5d2a1b0c9d",
+    key_id,
+    subscription_id: "sub_sandbox",
+    first_charge_at: null,
+  });
+  t.mock.method(globalThis, "fetch", async () => reply("rzp_test_demo"));
+  assert.equal((await startCheckout()).subscription_id, "sub_sandbox");
+  t.mock.method(globalThis, "fetch", async () => reply("incompatible"));
+  await assert.rejects(startCheckout(), (error: unknown) => error instanceof ApiError);
 });
 
 test("a Premium answer opens the upgrade sheet wherever the person was", async (t) => {

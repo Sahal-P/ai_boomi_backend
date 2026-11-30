@@ -1,9 +1,4 @@
-"""The payer's email and phone, which PayU requires with every payment.
-
-docs/subscription-round/contract.md. Typed once, validated against what PayU accepts, kept
-Fernet-encrypted under `TOKEN_ENCRYPTION_KEY`, shown back masked, and erased with the account. A
-linked WhatsApp number stands in for a phone the person has not typed.
-"""
+"""Read encrypted legacy billing contacts for the audited admin view."""
 
 import re
 from dataclasses import dataclass
@@ -16,10 +11,7 @@ from finboy.core.config import Settings
 from finboy.core.errors import AccessError
 from finboy.db.models.billing import BillingProfile
 from finboy.db.models.whatsapp import WhatsAppBinding
-from finboy.services.mail.security import MailError, decrypt, encrypt
-
-# PayU accepts letters, digits and - _ . @ in an email, at most 50 characters.
-EMAIL = re.compile(r"[A-Za-z0-9._-]{1,64}@[A-Za-z0-9-]{1,63}(?:\.[A-Za-z0-9-]{1,63})+")
+from finboy.services.mail.security import MailError, decrypt
 
 
 @dataclass(frozen=True)
@@ -38,13 +30,6 @@ class Contact:
     @property
     def masked_phone(self) -> str | None:
         return None if self.phone is None else "•••• " + self.phone[-4:]
-
-
-def clean_email(text: str) -> str | None:
-    value = text.strip()
-    if len(value) > 50 or ".." in value or not EMAIL.fullmatch(value):
-        return None
-    return value
 
 
 def clean_phone(text: str) -> str | None:
@@ -77,7 +62,7 @@ def _open(key: str, value: bytes | None) -> str | None:
 
 
 def stored(session: Session, settings: Settings, user_id: UUID) -> Contact:
-    """What FinBoy can send PayU without asking: the saved contact, else the WhatsApp number."""
+    """Read a saved contact, falling back to the linked WhatsApp number."""
     if settings.token_encryption_key is None:
         return Contact(None, None)
     key = _key(settings)
@@ -93,27 +78,3 @@ def stored(session: Session, settings: Settings, user_id: UUID) -> Contact:
     )
     phone = clean_phone(_open(key, sender) or "") if sender is not None else None
     return Contact(email, phone, phone_from_whatsapp=phone is not None)
-
-
-def save(
-    session: Session, settings: Settings, user_id: UUID, *, email: str | None, phone: str | None
-) -> None:
-    """Validate what the person typed and keep it encrypted; blank fields keep what was saved."""
-    email = email.strip() if email else None
-    phone = phone.strip() if phone else None
-    cleaned_email = clean_email(email) if email else None
-    cleaned_phone = clean_phone(phone) if phone else None
-    if (email and cleaned_email is None) or (phone and cleaned_phone is None):
-        raise AccessError("invalid_contact")
-    if cleaned_email is None and cleaned_phone is None:
-        return
-    key = _key(settings)
-    profile = session.get(BillingProfile, user_id, with_for_update=True)
-    if profile is None:
-        profile = BillingProfile(user_id=user_id)
-        session.add(profile)
-    if cleaned_email is not None:
-        profile.encrypted_email = encrypt(key, cleaned_email)
-    if cleaned_phone is not None:
-        profile.encrypted_phone = encrypt(key, cleaned_phone)
-    session.flush()

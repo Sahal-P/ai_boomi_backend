@@ -457,28 +457,28 @@ CHECKIN_OFF = "🔕 ठीक है, महीने का हिसाब अ
 
 # FinBoy Premium (docs/subscription-round/contract.md). {link} परिवार का अपना भुगतान लिंक है।
 PREMIUM_VOICE = (
-    "🎙️ वॉइस नोट FinBoy Premium (₹299 महीना) का हिस्सा है।\n"
+    "🎙️ वॉइस नोट FinBoy Premium (₹99 महीना) का हिस्सा है।\n"
     'लिखकर भेजिए — जैसे "दूध 200" — या Premium यहाँ लीजिए:\n{link}'
 )
 PREMIUM_PHOTO = (
-    "📷 फ़ोटो और स्क्रीनशॉट पढ़ना FinBoy Premium (₹299 महीना) का हिस्सा है।\n"
+    "📷 फ़ोटो और स्क्रीनशॉट पढ़ना FinBoy Premium (₹99 महीना) का हिस्सा है।\n"
     'रकम लिखकर भेजिए — जैसे "दवाई 450" — या Premium यहाँ लीजिए:\n{link}'
 )
 PREMIUM_STATEMENT = (
-    "📄 स्टेटमेंट जोड़ना FinBoy Premium (₹299 महीना) का हिस्सा है। Premium यहाँ लीजिए:\n{link}"
+    "📄 स्टेटमेंट जोड़ना FinBoy Premium (₹99 महीना) का हिस्सा है। Premium यहाँ लीजिए:\n{link}"
 )
 PREMIUM_ASK = (
-    "💬 सवालों के जवाब FinBoy Premium (₹299 महीना) का हिस्सा हैं।\n"
+    "💬 सवालों के जवाब FinBoy Premium (₹99 महीना) का हिस्सा हैं।\n"
     '"आज", "हिसाब" या "इस महीने" भेजिए — ये मुफ़्त रहते हैं। Premium यहाँ लीजिए:\n{link}'
 )
 TRIAL_ENDING = (
     "⭐ आपका मुफ़्त Premium {days} दिन में ख़त्म होगा। वॉइस नोट, फ़ोटो और जवाब "
-    "₹299 महीने में जारी रखिए:\n{link}"
+    "₹99 महीने में जारी रखिए:\n{link}"
 )
-TRIAL_LAST_DAY = "⭐ आपका मुफ़्त Premium आज ख़त्म हो रहा है। ₹299 महीने में जारी रखिए:\n{link}"
+TRIAL_LAST_DAY = "⭐ आपका मुफ़्त Premium आज ख़त्म हो रहा है। ₹99 महीने में जारी रखिए:\n{link}"
 TRIAL_OVER = (
     "आपका मुफ़्त Premium ख़त्म हो गया। लिखकर हिसाब रखना और कुल जोड़ मुफ़्त रहेंगे। "
-    "Premium फिर से ₹299 महीने में:\n{link}"
+    "Premium फिर से ₹99 महीने में:\n{link}"
 )
 RENEWAL_FAILED = (
     "⚠️ FinBoy Premium का भुगतान नहीं हो पाया। Premium जारी रखने के लिए यहाँ भुगतान कीजिए:\n{link}"

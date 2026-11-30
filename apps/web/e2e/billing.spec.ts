@@ -3,7 +3,7 @@ import { PLAN_NOW } from "./support/fake-api.ts";
 import { expect, test } from "./support/fixtures.ts";
 
 // Subscription round (docs/subscription-round/contract.md). Plans, payments and links are the
-// double's synthetic ones, on 25 Nov 2026; PayU's checkout page is intercepted and never reached.
+// double's synthetic ones, on 25 Nov 2026; Razorpay's checkout page is intercepted and never reached.
 
 const household = { authRequired: true, signedIn: true, selfServe: true, emptyLedger: true, connection: "none" } as const;
 
@@ -11,17 +11,28 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(new Date(PLAN_NOW));
 });
 
-/** Stands in for PayU's test checkout and keeps every form posted to it. */
-async function interceptPayU(page: Page) {
-  const posts: URLSearchParams[] = [];
-  await page.route("https://test.payu.in/**", async (route) => {
-    posts.push(new URLSearchParams(route.request().postData() ?? ""));
-    await route.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>PayU test double</title><h1>PayU</h1>" });
+async function interceptRazorpay(page: Page, dismiss = false) {
+  await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
+    await route.fulfill({ contentType: "text/javascript", body: `
+      window.Razorpay = class {
+        constructor(options) { this.options = options; }
+        open() {
+          if (${dismiss}) {
+            this.options.modal.ondismiss();
+            return;
+          }
+          this.options.handler({
+            razorpay_payment_id: "pay_synthetic",
+            razorpay_subscription_id: this.options.subscription_id,
+            razorpay_signature: "a".repeat(64)
+          });
+        }
+      };
+    ` });
   });
-  return posts;
 }
 
-const upgradeSheet = (page: Page) => page.getByRole("dialog", { name: "₹299 / month" });
+const upgradeSheet = (page: Page) => page.getByRole("dialog", { name: "₹99 / month" });
 
 async function openAccountMenu(page: Page, testInfo: TestInfo) {
   const account =
@@ -89,8 +100,8 @@ test.describe("on the Free plan", () => {
     await expect(manual).toBeVisible();
   });
 
-  test("a Premium control explains itself, and Pay goes straight to PayU with a signed form", async ({ page, api }, testInfo) => {
-    const payu = await interceptPayU(page);
+  test("a Premium control explains itself, and opens Razorpay using a server-created subscription", async ({ page, api }, testInfo) => {
+    await interceptRazorpay(page);
     await page.goto("/dashboard");
     await expect(page.getByText("You're on the free plan")).toBeVisible();
     await openAccountMenu(page, testInfo);
@@ -103,23 +114,22 @@ test.describe("on the Free plan", () => {
     await expect(quickAdd).toBeHidden();
     const sheet = upgradeSheet(page);
     await expect(sheet.getByText("Voice notes are part of Premium. Cancel any time.")).toBeVisible();
-    // The WhatsApp number is PayU's phone; only the receipt email is asked for, once.
-    await expect(sheet.getByLabel("Mobile number")).toHaveCount(0);
-    const email = sheet.getByLabel("Email for receipts");
-    await expect(email).toHaveAttribute("autocomplete", "email");
-    await sheet.getByRole("button", { name: "Pay ₹299" }).click();
-    expect(await email.evaluate((input: HTMLInputElement) => input.validity.valueMissing)).toBe(true);
-    await email.fill("someone@example.test");
-    await sheet.getByRole("button", { name: "Pay ₹299" }).click();
-    await expect(page).toHaveURL("https://test.payu.in/_payment");
-    expect(payu).toHaveLength(1);
-    const form = payu[0] as URLSearchParams;
-    expect(form.get("amount")).toBe("299.00");
-    expect(form.get("email")).toBe("someone@example.test");
-    expect(form.get("hash")).toMatch(/^[0-9a-f]{128}$/);
-    expect([...form.keys()].some((name) => /salt/i.test(name))).toBe(false);
-    const started = api.requests.filter((item) => item.path === "/api/v1/billing/checkout");
-    expect(started.map((item) => item.body)).toEqual([{ email: "someone@example.test" }]);
+    await expect(sheet.getByLabel("Email for receipts")).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Set up AutoPay · ₹99/month" }).click();
+    await expect(page).toHaveURL(/\/plan\?payment=/);
+    expect(api.requests.find((item) => item.path === "/api/v1/billing/checkout")?.body).toEqual({ provider: "razorpay" });
+    expect(api.requests.find((item) => item.path === "/api/v1/billing/checkout/confirm")?.body)
+      .toMatchObject({ razorpay_subscription_id: "sub_synthetic" });
+  });
+
+  test("closing Razorpay leaves checkout available for retry", async ({ page, api }) => {
+    await interceptRazorpay(page, true);
+    await page.goto("/plan");
+    await page.getByRole("button", { name: "Set up AutoPay", exact: true }).click();
+    const button = upgradeSheet(page).getByRole("button", { name: "Set up AutoPay · ₹99/month" });
+    await button.click();
+    await expect(button).toBeEnabled();
+    expect(api.requests.some((item) => item.path.endsWith("/checkout/confirm"))).toBe(false);
   });
 
   test("Ask keeps the question while it explains Premium, and never sends it", async ({ page, api }) => {
@@ -134,7 +144,7 @@ test.describe("on the Free plan", () => {
     expect(api.requests.some((item) => item.path === "/api/v1/assistant/ask")).toBe(false);
   });
 
-  test("back from PayU, a paid month switches Premium on at once", async ({ page, api }) => {
+  test("back from Razorpay, a paid month switches Premium on at once", async ({ page, api }) => {
     const payment = api.newPayment();
     await page.goto(`/plan?payment=${payment}`);
     const paid = page.getByRole("status").filter({ hasText: "You're on Premium" });
@@ -161,7 +171,7 @@ test.describe("on the Free plan", () => {
     api.receipt = "failed";
     await page.goto(`/plan?payment=${payment}`);
     const failed = page.getByRole("alert").filter({ hasText: "Payment didn't go through" });
-    await expect(failed).toContainText("No charge was made.");
+    await expect(failed).toContainText("Check your payment method");
     await failed.getByRole("button", { name: "Try again" }).click();
     await expect(upgradeSheet(page)).toBeVisible();
     await expect(page).toHaveURL(/\/plan$/);
@@ -190,7 +200,7 @@ test.describe("in the last week of the trial", () => {
     await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Keep Premium" }).click();
     await expect(
-      upgradeSheet(page).getByText("Your free trial continues until 28 Nov; your first paid month starts then."),
+      upgradeSheet(page).getByText("Your free trial continues until 28 Nov. Your first ₹99 debit is due then."),
     ).toBeVisible();
   });
 });
@@ -217,7 +227,7 @@ test.describe("when a renewal fails", () => {
   test("Home shows one amber chip that opens the payment sheet", async ({ page }) => {
     await page.goto("/dashboard");
     await page.getByRole("button", { name: "Payment didn't go through · Fix" }).click();
-    await expect(upgradeSheet(page).getByRole("button", { name: "Pay ₹299" })).toBeVisible();
+    await expect(upgradeSheet(page).getByRole("link", { name: "See your plan" })).toBeVisible();
   });
 });
 
@@ -227,14 +237,14 @@ test.describe("with AutoPay on", () => {
   test("AutoPay can be turned off, and Premium lasts to the end of the paid month", async ({ page, api }) => {
     await page.goto("/plan");
     await expect(page.getByText("Premium · AutoPay on")).toBeVisible();
-    await expect(page.getByText(/₹299 is taken on 24 Dec/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Pay ₹299" })).toHaveCount(0);
+    await expect(page.getByText(/₹99 renews monthly.*24 Dec/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Set up AutoPay" })).toHaveCount(0);
     await page.getByRole("button", { name: "Turn off AutoPay" }).click();
     const confirm = page.getByRole("alertdialog", { name: "Turn off AutoPay?" });
     await expect(confirm).toContainText("Premium stays until 24 Dec");
     await confirm.getByRole("button", { name: "Turn off AutoPay" }).click();
     await expect(page.getByText("AutoPay is off. Premium lasts until 24 Dec; pay again any time.", { exact: false })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Pay ₹299" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Set up AutoPay" })).toBeVisible();
     expect(api.requests.filter((item) => item.path === "/api/v1/billing/autopay/cancel")).toHaveLength(1);
   });
 });
@@ -242,24 +252,24 @@ test.describe("with AutoPay on", () => {
 test.describe("a WhatsApp pay link", () => {
   test.use({ scenario: { authRequired: true, signedIn: false, plan: "trial" } });
 
-  test("opens without sign-in in Hindi, keeps the token out of the address bar, and goes to PayU", async ({ page, api }) => {
-    const payu = await interceptPayU(page);
+  test("opens without sign-in in Hindi, keeps the token out of the address bar, and goes to Razorpay", async ({ page, api }) => {
+    await interceptRazorpay(page);
     await page.goto("/pay#hi-link");
     await expect(page.locator("main")).toHaveAttribute("lang", "hi");
     await expect(page).toHaveURL(/\/pay$/);
     await expect(page.getByText("/ महीना")).toBeVisible();
-    await page.getByLabel("रसीद के लिए ईमेल").fill("someone@example.test");
-    await page.getByRole("button", { name: "₹299 भुगतान करें" }).click();
-    await expect(page).toHaveURL("https://test.payu.in/_payment");
-    expect(payu).toHaveLength(1);
-    const started = api.requests.filter((item) => item.path === "/api/v1/billing/link/checkout");
-    expect(started.map((item) => item.body)).toEqual([{ token: "hi-link", email: "someone@example.test" }]);
+    api.receipt = "scheduled";
+    await page.getByRole("button", { name: "AutoPay चालू करें · ₹99/महीना" }).click();
+    await expect(page).toHaveURL(/\/pay\?payment=/);
+    await expect(page.getByRole("heading", { name: "AutoPay तय है" })).toBeVisible();
+    expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
+      .toEqual({ token: "hi-link", provider: "razorpay" });
   });
 
   test("speaks Malayalam, and says plainly when a link has expired", async ({ page }) => {
     await page.goto("/pay#ml-link");
     await expect(page.locator("main")).toHaveAttribute("lang", "ml");
-    await expect(page.getByRole("button", { name: "₹299 അടയ്ക്കൂ" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "AutoPay സജ്ജമാക്കൂ · ₹99/മാസം" })).toBeVisible();
     // A second link in the same tab changes only the fragment: the page starts again for it.
     await page.goto("/pay#old-link");
     // The language is unknown once a link has expired, so the message comes in all three.
@@ -269,7 +279,7 @@ test.describe("a WhatsApp pay link", () => {
     await expect(expired.locator('[lang="ml"]')).toContainText("ഈ ലിങ്കിന്റെ കാലാവധി കഴിഞ്ഞു.");
   });
 
-  test("returns from PayU to the result in the chat's language", async ({ page, api }) => {
+  test("returns from Razorpay to the result in the chat's language", async ({ page, api }) => {
     const payment = api.newPayment();
     await page.goto("/pay#hi-link");
     await expect(page.getByText("/ महीना")).toBeVisible();
@@ -292,7 +302,7 @@ test.describe("billing off", () => {
   });
 });
 
-test("the pages PayU checks are public, linked from each other and fit a phone", async ({ page }) => {
+test("the pages Razorpay checks are public, linked from each other and fit a phone", async ({ page }) => {
   for (const [path, heading] of [
     ["/pricing", "Pricing"],
     ["/refund-policy", "Cancellation and refund policy"],
@@ -309,6 +319,6 @@ test("the pages PayU checks are public, linked from each other and fit a phone",
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   }
   await page.goto("/pricing");
-  await expect(page.getByRole("region", { name: "Premium" })).toContainText("₹299 a month");
+  await expect(page.getByRole("region", { name: "Premium" })).toContainText("₹99 a month");
   await expect(page.getByRole("region", { name: "Free" })).toContainText("₹0");
 });

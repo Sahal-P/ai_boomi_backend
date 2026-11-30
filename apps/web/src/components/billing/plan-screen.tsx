@@ -3,10 +3,9 @@
 import { Check, CheckCircle2, Lock } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { useState } from "react";
 import { PageHeader } from "@/components/app-shell/page-header";
 import { useHouseholdAccess } from "@/components/app-shell/household-context";
-import { ContactFields } from "@/components/billing/contact-fields";
 import { PaymentHistory } from "@/components/billing/payment-history";
 import { PaymentResult } from "@/components/billing/payment-result";
 import { usePremium } from "@/components/billing/premium-provider";
@@ -26,10 +25,9 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { cancelAutopay, type ContactInput, type Plan, updateContact } from "@/lib/api/billing";
+import { cancelAutopay, type Plan } from "@/lib/api/billing";
 import { describeProblem, type Problem } from "@/lib/messages";
 import { premiumUntil, rupees, shortDate, statusLine } from "@/lib/plan";
-import { preconnectPayU } from "@/lib/payu";
 
 function heroLine(plan: Plan): string {
   const until = premiumUntil(plan);
@@ -68,9 +66,13 @@ function Renewal({ plan }: { plan: Plan }) {
       {plan.renewal === "autopay" ? (
         <>
           <p className="mt-1 text-sm leading-relaxed text-ink-soft">
-            AutoPay is on. {rupees(plan.price_minor)} is taken
-            {plan.next_charge_on ? ` on ${shortDate(plan.next_charge_on)}` : " each month"}, and your bank tells you two
-            days before.
+            {plan.autopay_status === "authenticated"
+              ? `AutoPay is scheduled. Your first ${rupees(plan.price_minor)} debit is ${plan.next_charge_on ? shortDate(plan.next_charge_on) : "after your trial"}.`
+              : plan.autopay_status === "pending"
+                ? "Payment pending. Razorpay is checking or retrying the debit."
+                : plan.autopay_status === "halted" || plan.autopay_status === "paused"
+                  ? "AutoPay needs attention. Turn it off to set it up again."
+                  : `AutoPay is on. ${rupees(plan.price_minor)} renews monthly${plan.next_charge_on ? ` · next debit ${shortDate(plan.next_charge_on)}` : ""}.`}
           </p>
           {problem && <ProblemNotice className="mt-3" problem={problem} />}
           <Button variant="outline" className="mt-4" onClick={() => setConfirming(true)}>
@@ -81,8 +83,7 @@ function Renewal({ plan }: { plan: Plan }) {
               <AlertDialogHeader>
                 <AlertDialogTitle>Turn off AutoPay?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Nothing more will be taken. Premium stays until {until ? shortDate(until) : "the end of this month"};
-                  you can pay again any time.
+                  This stops future debits. {until ? `Premium stays until ${shortDate(until)}.` : "You can set up AutoPay again any time."}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
@@ -104,85 +105,10 @@ function Renewal({ plan }: { plan: Plan }) {
       ) : (
         <p className="mt-1 text-sm leading-relaxed text-ink-soft">
           {plan.renewal === "off"
-            ? `AutoPay is off. ${until ? `Premium lasts until ${shortDate(until)}; ` : ""}pay again any time.`
-            : `You pay one month at a time, and FinBoy reminds you a week before it runs out.`}
-          {plan.autopay_available && " To renew by itself, tick AutoPay on PayU's page when you next pay."}
+            ? `AutoPay is off. ${until && new Date(until) > new Date() ? `Premium lasts until ${shortDate(until)}; ` : ""}pay again any time.`
+            : "Set up AutoPay to renew monthly with Razorpay."}
         </p>
       )}
-    </section>
-  );
-}
-
-function Receipts({ plan }: { plan: Plan }) {
-  const { updatePlan } = useHouseholdAccess();
-  const ids = useId();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState<ContactInput>({});
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<Problem | null>(null);
-
-  async function save() {
-    setBusy(true);
-    setProblem(null);
-    try {
-      updatePlan({ ...plan, contact: await updateContact(value) });
-      setEditing(false);
-      setValue({});
-    } catch (error) {
-      setProblem(describeProblem(error, "The email wasn't changed"));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section aria-labelledby="receipts-title" className="surface rounded-3xl p-5 sm:p-6">
-      <h2 id="receipts-title" className="text-lg font-semibold">
-        Receipts
-      </h2>
-      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-ink-soft">Email</dt>
-        <dd className="break-all">{plan.contact.email ?? "Not added yet"}</dd>
-        <dt className="text-ink-soft">Phone</dt>
-        <dd>
-          {plan.contact.phone ?? "Not added yet"}
-          {plan.contact.phone_from_whatsapp && <span className="text-ink-soft"> (your WhatsApp)</span>}
-        </dd>
-      </dl>
-      {editing ? (
-        <form
-          className="mt-4 space-y-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <ContactFields
-            id={ids}
-            contact={{ ...plan.contact, email: null }}
-            value={value}
-            onChange={setValue}
-            labels={{ email: "New email for receipts", phone: "Mobile number" }}
-            disabled={busy}
-          />
-          {problem && <ProblemNotice problem={problem} />}
-          <div className="flex gap-2">
-            <Button type="submit" disabled={busy || !value.email?.trim()}>
-              {busy ? "Saving…" : "Save"}
-            </Button>
-            <Button type="button" variant="ghost" onClick={() => setEditing(false)} disabled={busy}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <Button variant="outline" className="mt-4" onClick={() => setEditing(true)}>
-          {plan.contact.email ? "Change email" : "Add email"}
-        </Button>
-      )}
-      <p className="mt-3 text-xs leading-relaxed text-ink-soft">
-        PayU needs these for every payment. FinBoy keeps them encrypted and deletes them with your account.
-      </p>
     </section>
   );
 }
@@ -195,10 +121,6 @@ export function PlanScreen() {
   const params = useSearchParams();
   const payment = params.get("payment");
   const [paidVersion, setPaidVersion] = useState(0);
-
-  useEffect(() => {
-    if (plan?.can_pay) preconnectPayU(plan.checkout_origin);
-  }, [plan?.can_pay, plan?.checkout_origin]);
 
   if (!plan) {
     return (
@@ -250,7 +172,7 @@ export function PlanScreen() {
           <p className="mt-2 text-sm text-sunflower-ink">{heroLine(plan)}</p>
           {plan.can_pay && (
             <Button size="lg" className="mt-5" onClick={() => premium.open()}>
-              Pay {rupees(plan.price_minor)}
+              Set up AutoPay
             </Button>
           )}
         </section>
@@ -279,7 +201,6 @@ export function PlanScreen() {
           </p>
         </section>
         {!included && <Renewal plan={plan} />}
-        {!included && <Receipts plan={plan} />}
         {!included && <PaymentHistory version={paidVersion} />}
       </div>
 

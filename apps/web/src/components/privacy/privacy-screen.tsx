@@ -182,9 +182,8 @@ export function PrivacyScreen() {
             <>
               <h3 className="mt-5 font-semibold">Premium payments</h3>
               <p className="mt-1 text-ink-soft">
-                The email and phone number PayU needs for receipts are kept encrypted and erased
-                with your account. Each payment&apos;s amount, dates and PayU reference are kept as
-                sales records. Card, UPI and bank details stay with PayU and your bank.
+                Razorpay collects receipt details at checkout. Each payment&apos;s amount, dates and payment reference are kept as
+                sales records. Card, UPI and bank details stay with Razorpay and your bank.
               </p>
             </>
           )}

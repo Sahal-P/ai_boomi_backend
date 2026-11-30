@@ -1,235 +1,319 @@
-"""Starting PayU checkouts and settling their outcomes (docs/subscription-round/contract.md).
-
-A payment counts once, when a result PayU signed (the browser's return, a webhook, or
-`verify_payment`) says it succeeded for the amount FinBoy asked. States only move forward, under a
-row lock, so a return and a webhook arriving together settle it exactly once.
-"""
+"""Create, reconcile and cancel one Razorpay enrollment per household."""
 
 import logging
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from math import ceil
 from typing import Literal
-from uuid import UUID, uuid4
+from uuid import UUID
 
-from sqlalchemy import Engine, func, select
+from sqlalchemy import select, text, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from finboy.core.clock import IST
 from finboy.core.config import Settings
 from finboy.core.errors import AccessError
-from finboy.db.models.billing import BillingPayment, Subscription
-from finboy.services.billing import contact, payu, plans
+from finboy.db.models.billing import (
+    OPEN_ENROLLMENT,
+    BillingPayment,
+    RazorpayEnrollment,
+    RazorpayEvent,
+    Subscription,
+)
+from finboy.db.models.core import User
+from finboy.services.billing import plans, razorpay
 
 logger = logging.getLogger(__name__)
 
-OPEN_LIMIT = 5  # unpaid checkouts per household in ten minutes
-MANDATE_DAYS = 5 * 365
-Via = Literal["web", "link"]
+WEBHOOK_EVENTS = {
+    f"subscription.{event}"
+    for event in (
+        "authenticated",
+        "activated",
+        "charged",
+        "pending",
+        "halted",
+        "cancelled",
+        "completed",
+        "paused",
+        "resumed",
+        "updated",
+    )
+}
+RETRY = timedelta(minutes=5)
+CHECKOUT_LIFETIME = timedelta(hours=2)
 
 
-@dataclass(frozen=True)
-class Started:
-    payment_id: UUID
-    action: str
-    fields: dict[str, str]
-
-
-def mandate_kind(mode: str | None) -> str | None:
-    """AutoPay runs on UPI and cards only; PayU's mode codes say which."""
-    if mode == "UPI":
-        return "upi"
-    return "card" if mode in {"CC", "DC", "CREDITCARD", "DEBITCARD"} else None
+def open_enrollment(session: Session, user_id: UUID) -> RazorpayEnrollment | None:
+    return session.scalar(
+        select(RazorpayEnrollment).where(
+            RazorpayEnrollment.user_id == user_id, text(OPEN_ENROLLMENT)
+        )
+    )
 
 
 def start(
-    session: Session,
-    settings: Settings,
-    user_id: UUID,
-    *,
-    email: str | None,
-    phone: str | None,
-    via: Via,
-    hindi: bool = False,
-    now: datetime | None = None,
-) -> Started:
-    """A signed PayU form for one month of Premium; the salt never leaves the server."""
-    if not settings.billing_enabled:
+    session: Session, settings: Settings, user_id: UUID, *, via: Literal["web", "link"]
+) -> RazorpayEnrollment:
+    if not settings.billing_enabled or not settings.billing_checkout_enabled:
         raise AccessError("billing_unavailable")
-    now = now or datetime.now(UTC)
-    plan = plans.plan_for(session, settings, user_id, now)
-    if not plan.can_pay(now):
-        raise AccessError("already_paid")
-    recent = session.scalar(
-        select(func.count())
-        .select_from(BillingPayment)
-        .where(
-            BillingPayment.user_id == user_id,
-            BillingPayment.status == "started",
-            BillingPayment.created_at > now - timedelta(minutes=10),
-        )
-    )
-    if (recent or 0) >= OPEN_LIMIT:
-        raise AccessError("try_later")
-    contact.save(session, settings, user_id, email=email, phone=phone)
-    known = contact.stored(session, settings, user_id)
-    if known.email is None or known.phone is None:
-        raise AccessError("contact_required")
-    mandate = None
-    if settings.payu_autopay_enabled and plan.renewal != "autopay":
-        # The mandate's first debit is when the month paid now runs out.
-        first = plans.add_month(plan.starts_next(now)).astimezone(IST).date()
-        mandate = (first, first + timedelta(days=MANDATE_DAYS))
-    payment = BillingPayment(
-        id=uuid4(),
-        user_id=user_id,
-        txnid=payu.new_txnid(),
-        kind="checkout",
-        started_via=via,
-        status="started",
-        amount_minor=plans.PRICE_MINOR,
-        autopay_offered=mandate is not None,
-    )
-    form = payu.checkout_form(
-        settings,
-        txnid=payment.txnid,
-        amount_minor=payment.amount_minor,
-        email=known.email,
-        phone=known.phone,
-        mandate=mandate,
-        hindi=hindi,
-    )
-    session.add(payment)
-    session.commit()
-    logger.info(
-        "billing.checkout_started",
-        extra={"payment_id": str(payment.id), "stage": via, "provider": "payu"},
-    )
-    return Started(payment.id, form.action, form.fields)
+    user = session.get(User, user_id, with_for_update=True)
+    if user is None or user.deleted_at or user.suspended_at:
+        raise AccessError("billing_unavailable")
+    try:
+        now = datetime.now(UTC)
+        current = open_enrollment(session, user_id)
+        plan = plans.plan_for(session, settings, user_id, now)
+        if plan.state == "included":
+            raise AccessError("already_paid")
+        if current and current.status == "created" and now < current.expires_at:
+            return current
+        with razorpay.Client(settings) as client:
+            if current:
+                if current.status != "created":
+                    raise AccessError("already_paid")
+                # Verify an expired checkout before allowing another mandate.
+                snapshot = client.subscription(current.subscription_id)
+                if snapshot.status not in razorpay.TERMINAL:
+                    if snapshot.status != "created":
+                        raise AccessError("already_paid")
+                    snapshot = client.cancel(current.subscription_id)
+                if snapshot.status not in razorpay.TERMINAL:
+                    raise razorpay.Unavailable
+                apply_snapshot(session, current, snapshot, now)
+                session.flush()
+            plan_id = settings.razorpay_plan_id
+            if plan_id is None or (plan.renewal == "autopay" and current is None):
+                raise razorpay.Unavailable
+            starts = plan.starts_next(now)
+            scheduled = ceil(starts.timestamp()) if starts > now else None
+            expiry = int((now + CHECKOUT_LIFETIME).timestamp())
+            if scheduled is not None:
+                expiry = min(expiry, scheduled)
+            if expiry <= now.timestamp():
+                raise razorpay.Unavailable
+            client.require_plan(plan_id, plans.PRICE_MINOR)
+            created = client.create(plan_id, scheduled, expiry)
+            if created.plan_id != plan_id or created.quantity != 1 or created.status != "created":
+                raise razorpay.Unavailable
+            enrollment = RazorpayEnrollment(
+                user_id=user_id,
+                subscription_id=created.id,
+                plan_id=plan_id,
+                status="created",
+                started_via=via,
+                first_charge_at=razorpay.at(scheduled),
+                expires_at=datetime.fromtimestamp(expiry, UTC),
+                next_check_at=now + RETRY,
+            )
+            session.add(enrollment)
+            session.commit()
+            return enrollment
+    except razorpay.Unavailable:
+        session.rollback()
+        raise AccessError("billing_unavailable") from None
 
 
-def _paid(
+def apply_snapshot(
     session: Session,
-    settings: Settings,
-    payment: BillingPayment,
-    result: payu.Result,
+    enrollment: RazorpayEnrollment,
+    snapshot: razorpay.SubscriptionState,
     now: datetime,
 ) -> None:
-    subscription = session.get(Subscription, payment.user_id, with_for_update=True)
-    if subscription is None:
-        subscription = Subscription(user_id=payment.user_id, renewal="manual", mandate_seq=0)
-        session.add(subscription)
-        session.flush()
-    plan = plans.plan_for(session, settings, payment.user_id, now)
-    if payment.kind == "renewal":
-        # A renewal continues the paid month it follows, even when it lands in grace.
-        start = subscription.paid_through or plan.starts_next(now)
-    else:
-        start = plan.starts_next(now)
-    end = plans.add_month(start)
-    payment.covers_from, payment.covers_to = start, end
-    subscription.paid_through = end
-    subscription.grace_until = None
-    kind = mandate_kind(result.mode)
-    if payment.kind == "checkout" and result.mandate and result.payu_id and kind:
-        subscription.renewal = "autopay"
-        subscription.mandate_payuid = result.payu_id
-        subscription.mandate_kind = kind
-        subscription.mandate_seq = 1
-        payment.mandate_registered = True
-    elif payment.kind == "checkout" and subscription.renewal != "autopay":
-        subscription.renewal = "manual"
-    if payment.kind == "renewal" and payment.sequence:
-        subscription.mandate_seq = max(subscription.mandate_seq, payment.sequence)
-    subscription.next_charge_on = (
-        end.astimezone(IST).date() if subscription.renewal == "autopay" else None
-    )
-    payment.status = "paid"
-    payment.error_code = None
-    payment.settled_at = now
+    if (
+        snapshot.id != enrollment.subscription_id
+        or snapshot.plan_id != enrollment.plan_id
+        or snapshot.quantity != 1
+        or snapshot.status not in razorpay.STATES
+    ):
+        raise razorpay.Unavailable
+    if enrollment.status in razorpay.TERMINAL and snapshot.status not in razorpay.TERMINAL:
+        raise razorpay.Unavailable
+    enrollment.status = snapshot.status
+    charge = razorpay.at(snapshot.charge_at)
+    plan = session.get(Subscription, enrollment.user_id)
+    if snapshot.status in razorpay.TERMINAL:
+        enrollment.next_check_at = None
+        if plan and plan.razorpay_subscription_id == snapshot.id:
+            plan.renewal = "off"
+            plan.razorpay_subscription_id = None
+            plan.next_charge_on = None
+            plan.grace_until = None
+        return
+    enrollment.next_check_at = min(now + timedelta(days=1), max(charge or now, now + RETRY))
+    if snapshot.status == "created":
+        enrollment.next_check_at = now + RETRY
+        return
+    if plan is None:
+        plan = Subscription(user_id=enrollment.user_id)
+        session.add(plan)
+    plan.renewal = "autopay"
+    plan.razorpay_subscription_id = snapshot.id
+    plan.next_charge_on = charge.astimezone(IST).date() if charge else None
 
 
-def settle(
-    session: Session, settings: Settings, result: payu.Result, *, now: datetime | None = None
-) -> BillingPayment | None:
-    """Apply one PayU-signed outcome to the payment it names; None if FinBoy did not start it."""
-    now = now or datetime.now(UTC)
-    payment = session.scalar(
-        select(BillingPayment).where(BillingPayment.txnid == result.txnid).with_for_update()
-    )
-    if payment is None:
-        session.rollback()
-        return None
-    if payment.status == "paid":
-        session.rollback()
-        return payment  # a replay or a late webhook changes nothing
-    if result.outcome == "paid" and result.amount_minor != payment.amount_minor:
-        session.rollback()
-        logger.warning(
-            "billing.amount_mismatch", extra={"payment_id": str(payment.id), "provider": "payu"}
+def apply_invoice(
+    session: Session,
+    client: razorpay.Client,
+    enrollment: RazorpayEnrollment,
+    invoice: razorpay.Invoice,
+    now: datetime,
+) -> bool:
+    if invoice.status != "paid" or not invoice.payment_id:
+        return False
+    start, end = razorpay.at(invoice.billing_start), razorpay.at(invoice.billing_end)
+    # Authorization-only invoices have no subscription billing period.
+    if start is None and end is None:
+        return False
+    if (
+        start is None
+        or end is None
+        or start >= end
+        or invoice.amount != plans.PRICE_MINOR
+        or invoice.amount_paid != plans.PRICE_MINOR
+        or invoice.currency != "INR"
+    ):
+        raise razorpay.Unavailable
+    if session.scalar(
+        select(BillingPayment.id).where(BillingPayment.razorpay_invoice_id == invoice.id)
+    ):
+        return False
+    payment = client.payment(invoice.payment_id)
+    if (
+        payment.id != invoice.payment_id
+        or payment.invoice_id != invoice.id
+        or payment.status != "captured"
+        or payment.amount != plans.PRICE_MINOR
+        or payment.currency != "INR"
+    ):
+        raise razorpay.Unavailable
+    session.add(
+        BillingPayment(
+            user_id=enrollment.user_id,
+            txnid=invoice.id,
+            kind="checkout" if enrollment.paid_invoices == 0 else "renewal",
+            started_via=enrollment.started_via if enrollment.paid_invoices == 0 else "worker",
+            status="paid",
+            amount_minor=payment.amount,
+            mandate_registered=True,
+            razorpay_invoice_id=invoice.id,
+            razorpay_payment_id=payment.id,
+            mode={"upi": "UPI", "card": "CC"}.get(payment.method),
+            covers_from=start,
+            covers_to=end,
+            settled_at=now,
         )
-        return None
-    payment.payu_id = result.payu_id or payment.payu_id
-    payment.mode = result.mode or payment.mode
-    if result.outcome == "paid":
-        _paid(session, settings, payment, result, now)
-    elif result.outcome == "pending":
-        if payment.status in {"started", "scheduled", "abandoned"}:
-            payment.status = "pending"
-    elif payment.status != "failed":
-        payment.status = "failed"
-        payment.error_code = result.error_code
-        payment.settled_at = now
-    session.commit()
-    logger.info(
-        "billing.payment_settled",
-        extra={
-            "payment_id": str(payment.id),
-            "outcome": payment.status,
-            "stage": payment.kind,
-            "code": payment.error_code,
-            "provider": "payu",
-        },
     )
-    return payment
-
-
-def receive(
-    session: Session, settings: Settings, fields: Mapping[str, str], *, now: datetime | None = None
-) -> tuple[BillingPayment | None, str]:
-    """Check a PayU result (the browser's return or a webhook) and settle it.
-
-    Returns the payment and "settled", or None and the reason it was refused.
-    """
-    if settings.payu_merchant_salt is None or fields.get("key") != settings.payu_merchant_key:
-        return None, "wrong_key"
-    if not payu.TXNID.fullmatch(fields.get("txnid", "")):
-        return None, "unknown_txnid"
-    if not payu.authentic(fields, settings.payu_merchant_salt.get_secret_value()):
-        return None, "bad_hash"
-    payment = settle(session, settings, payu.read_result(fields), now=now)
-    return payment, "settled" if payment is not None else "unknown_txnid"
+    plan = session.get(Subscription, enrollment.user_id)
+    if plan is None:
+        plan = Subscription(user_id=enrollment.user_id)
+        session.add(plan)
+    plan.paid_through = max(plan.paid_through or end, end)
+    enrollment.paid_invoices += 1
+    return True
 
 
 def reconcile(
     session: Session,
-    settings: Settings,
-    client: payu.PayUClient,
-    txnids: Sequence[str],
+    client: razorpay.Client,
+    enrollment: RazorpayEnrollment,
+    now: datetime,
     *,
-    now: datetime | None = None,
-) -> int:
-    """Ask PayU about payments whose outcome FinBoy has not heard; settles what PayU knows."""
-    found = client.verify(txnids)
-    for result in found.values():
-        settle(session, settings, result, now=now)
-    return len(found)
+    cancelled: razorpay.SubscriptionState | None = None,
+    settings: Settings,
+) -> None:
+    event_ids = list(
+        session.scalars(
+            select(RazorpayEvent.id).where(
+                RazorpayEvent.enrollment_id == enrollment.id, RazorpayEvent.processed_at.is_(None)
+            )
+        )
+    )
+    snapshot = cancelled or client.subscription(enrollment.subscription_id)
+    apply_snapshot(session, enrollment, snapshot, now)
+    if snapshot.status != "created":
+        for invoice in sorted(
+            client.invoices(snapshot.id), key=lambda item: item.billing_start or 0
+        ):
+            apply_invoice(session, client, enrollment, invoice, now)
+        plan = session.get(Subscription, enrollment.user_id)
+        if plan and plan.razorpay_subscription_id == snapshot.id:
+            if snapshot.status in {"pending", "halted"}:
+                user = session.get(User, enrollment.user_id)
+                assert user is not None
+                cutoff = plans.trial_end(settings, user.consented_at or user.created_at)
+                due = plan.paid_through or (
+                    enrollment.first_charge_at
+                    if enrollment.first_charge_at is not None
+                    and enrollment.first_charge_at <= cutoff + timedelta(seconds=1)
+                    else None
+                )
+                if due is not None and due <= now:
+                    plan.grace_until = due + plans.GRACE
+                enrollment.next_check_at = now + RETRY
+            else:
+                plan.grace_until = None
+    if event_ids:
+        session.execute(
+            update(RazorpayEvent).where(RazorpayEvent.id.in_(event_ids)).values(processed_at=now)
+        )
 
 
-def confirm_soon(engine: Engine, settings: Settings, txnid: str) -> None:
-    """After a pending return: one `verify_payment`, outside the request. Never raises."""
+def queue_event(session: Session, event_id: str, subscription_id: str, plan_id: str) -> bool:
+    enrollment = session.scalar(
+        select(RazorpayEnrollment.id).where(
+            RazorpayEnrollment.subscription_id == subscription_id,
+            RazorpayEnrollment.plan_id == plan_id,
+        )
+    )
+    if enrollment is None:
+        return False
+    session.execute(
+        insert(RazorpayEvent)
+        .values(id=event_id, enrollment_id=enrollment)
+        .on_conflict_do_nothing(index_elements=[RazorpayEvent.id])
+    )
+    session.commit()
+    return True
+
+
+def confirm(
+    session: Session,
+    settings: Settings,
+    user_id: UUID,
+    checkout_id: UUID,
+    subscription_id: str,
+    payment_id: str,
+    signature: str,
+) -> RazorpayEnrollment:
+    user = session.get(User, user_id, with_for_update=True)
+    enrollment = session.get(RazorpayEnrollment, checkout_id)
+    secret = settings.razorpay_key_secret
+    if (
+        user is None
+        or user.deleted_at
+        or user.suspended_at
+        or enrollment is None
+        or enrollment.user_id != user_id
+        or enrollment.subscription_id != subscription_id
+        or secret is None
+        or not razorpay.valid_signature(
+            secret.get_secret_value(),
+            f"{payment_id}|{enrollment.subscription_id}".encode(),
+            signature,
+        )
+    ):
+        raise AccessError("billing_confirmation_invalid")
+    now = datetime.now(UTC)
     try:
-        with Session(engine) as session, payu.PayUClient(settings) as client:
-            reconcile(session, settings, client, [txnid])
-    except Exception as exc:  # the worker reconciles again within ten minutes
-        logger.warning("billing.confirm_unavailable", extra={"error_type": type(exc).__name__})
+        with razorpay.Client(settings) as client:
+            reconcile(session, client, enrollment, now, settings=settings)
+    except razorpay.Unavailable:
+        session.rollback()
+        session.get(User, user_id, with_for_update=True)
+        enrollment = session.get(RazorpayEnrollment, checkout_id)
+        if enrollment is None:
+            raise AccessError("billing_unavailable") from None
+        enrollment.next_check_at = now
+    session.commit()
+    return enrollment

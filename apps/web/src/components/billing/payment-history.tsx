@@ -45,7 +45,7 @@ export function PaymentHistory({ version }: { version: number }) {
                   {rupees(payment.amount_minor)}
                   <span className="font-normal text-ink-soft">
                     {" "}
-                    · {payment.kind === "renewal" ? "AutoPay" : (payment.mode && MODES[payment.mode]) || "PayU"}
+                    · {payment.kind === "renewal" ? "AutoPay" : (payment.mode && MODES[payment.mode]) || "Razorpay"}
                   </span>
                 </p>
                 <p className="text-xs text-ink-soft">

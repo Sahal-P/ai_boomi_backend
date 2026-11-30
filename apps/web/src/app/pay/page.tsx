@@ -5,7 +5,7 @@ import { PayScreen } from "@/components/billing/pay-screen";
 export const metadata: Metadata = {
   title: "FinBoy Premium",
   robots: { index: false, follow: false },
-  // PayU checks that payments come from the registered website: share only the origin with it.
+  // Razorpay checks that payments come from the registered website: share only the origin with it.
   referrer: "strict-origin",
 };
 

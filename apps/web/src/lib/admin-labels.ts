@@ -63,7 +63,7 @@ export const auditLabels: Record<string, string> = {
   premium_granted: "Gave Premium days",
   autopay_cancelled: "Turned off AutoPay",
   pay_link_created: "Created a pay link",
-  payment_reconciled: "Re-checked a payment with PayU",
+  payment_reconciled: "Re-checked a payment with Razorpay",
   signups_tidied: "Tidied sign-ups",
   messages_viewed: "Read a household's messages",
   media_opened: "Opened a voice note or photo",
@@ -98,7 +98,7 @@ export const flagLabels: Record<string, string> = {
   signup_enabled: "Self-serve sign-up",
   whatsapp_enabled: "WhatsApp",
   billing_enabled: "Billing (Premium)",
-  payu_autopay_enabled: "PayU AutoPay",
+  billing_checkout_enabled: "Razorpay AutoPay",
   billing_owner_included: "Owner always included",
   triage_enabled: "Fast decisions",
   statement_import_enabled: "Statement import",
@@ -127,7 +127,7 @@ export const providerLabels: Record<string, string> = {
   web_search: "Web search",
   coach: "Coach nudges",
   media_store: "Voice notes and photos (R2)",
-  payu: "PayU",
+  razorpay: "Razorpay",
   email: "Email",
 };
 

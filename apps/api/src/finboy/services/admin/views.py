@@ -66,7 +66,7 @@ class PaymentRow(BaseModel):
     kind: str
     mode: str | None
     txnid: str
-    payu_id: str | None
+    provider_reference: str | None
     error_code: str | None
     covers_to: datetime | None
 
@@ -313,7 +313,7 @@ class SystemStatus(BaseModel):
     flags: dict[str, bool]
     limits: dict[str, int]
     providers: dict[str, str]
-    payu_environment: str
+    razorpay_mode: str
     active_imports: int | None
     open_payments: int | None
 

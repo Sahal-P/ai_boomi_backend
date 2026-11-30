@@ -1,58 +1,57 @@
-"""FinBoy Premium: checkout, receipts, history, AutoPay, pay links and PayU's callbacks.
+"""FinBoy Premium. Only the signed Razorpay webhook bypasses Origin checks."""
 
-docs/subscription-round/contract.md. PayU posts its results to /payu/*, which are public and exempt
-from the Origin rule: PayU's SHA-512 hash, our txnid and the stored amount decide what counts. The
-browser is only ever redirected to the web app, with FinBoy's own payment ID and nothing of PayU's.
-"""
-
-import json
 import logging
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import UTC, datetime
 from typing import Annotated, Literal
-from urllib.parse import parse_qsl
 from uuid import UUID
 
-from fastapi import APIRouter, BackgroundTasks, Depends, Request
-from fastapi.responses import JSONResponse, RedirectResponse
-from pydantic import BaseModel, Field
-from sqlalchemy import Engine, select, update
+from fastapi import APIRouter, Depends, Request
+from pydantic import BaseModel, Field, ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
 from finboy.api.deps import DB, CurrentUser
 from finboy.core.config import Settings
-from finboy.core.errors import error_response
+from finboy.core.errors import AccessError
 from finboy.core.languages import Language
-from finboy.db.models.billing import BillingPayment
-from finboy.services.billing import checkout, contact, links, mandates
-from finboy.services.billing.payu import PAYU_ID, PayUClient, PayUUnavailable
-from finboy.services.billing.views import ContactView, PlanView, plan_view
+from finboy.db.models.billing import BillingPayment, RazorpayEnrollment, Subscription
+from finboy.services.billing import checkout, links, mandates, razorpay
+from finboy.services.billing.views import PlanView, plan_view
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["billing"])
 
-MAX_PAYU_BODY = 16 * 1024
-# A pending payment is asked about at most this often while its page is polling.
-RECHECK = timedelta(seconds=10)
 
-
-class ContactInput(BaseModel):
-    email: str | None = Field(default=None, max_length=80)
-    phone: str | None = Field(default=None, max_length=24)
+class StartInput(BaseModel):
+    provider: Literal["razorpay"]
 
 
 class LinkInput(BaseModel):
     token: str = Field(min_length=20, max_length=512)
 
 
-class LinkCheckoutInput(ContactInput, LinkInput):
+class LinkStartInput(StartInput, LinkInput):
+    pass
+
+
+class Confirmation(BaseModel):
+    checkout_id: UUID
+    razorpay_subscription_id: str = Field(pattern=razorpay.SUB_ID)
+    razorpay_payment_id: str = Field(pattern=razorpay.PAYMENT_ID)
+    razorpay_signature: str = Field(pattern=razorpay.SIGNATURE)
+
+
+class LinkConfirmation(Confirmation, LinkInput):
     pass
 
 
 class CheckoutView(BaseModel):
-    payment_id: UUID
-    action: str
-    fields: dict[str, str]
+    checkout_id: UUID
+    key_id: str
+    subscription_id: str
+    first_charge_at: datetime | None
 
 
 class ReceiptInput(BaseModel):
@@ -60,9 +59,10 @@ class ReceiptInput(BaseModel):
 
 
 class ReceiptView(BaseModel):
-    status: Literal["started", "scheduled", "pending", "paid", "failed", "abandoned"]
-    covers_to: datetime | None
-    autopay: bool
+    status: Literal["started", "scheduled", "pending", "paid", "failed", "abandoned", "cancelled"]
+    covers_to: datetime | None = None
+    first_charge_at: datetime | None = None
+    autopay: bool = False
 
 
 class PaymentView(BaseModel):
@@ -99,41 +99,115 @@ def _plan(session: Session, settings: Settings, user_id: UUID) -> PlanView:
     return view
 
 
+def _started(
+    session: Session, settings: Settings, user_id: UUID, via: Literal["web", "link"]
+) -> CheckoutView:
+    if settings.razorpay_key_id is None:
+        raise AccessError("billing_unavailable")
+    enrollment = checkout.start(session, settings, user_id, via=via)
+    return CheckoutView(
+        checkout_id=enrollment.id,
+        key_id=settings.razorpay_key_id,
+        subscription_id=enrollment.subscription_id,
+        first_charge_at=enrollment.first_charge_at,
+    )
+
+
 @router.post("/billing/checkout")
 def start_checkout(
-    body: ContactInput, request: Request, session: DB, user_id: CurrentUser
+    body: StartInput, request: Request, session: DB, user_id: CurrentUser
 ) -> CheckoutView:
-    started = checkout.start(
-        session, _settings(request), user_id, email=body.email, phone=body.phone, via="web"
+    return _started(session, _settings(request), user_id, "web")
+
+
+@router.post("/billing/link")
+def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
+    settings = _settings(request)
+    holder = links.read(session, settings, body.token)
+    return LinkView(
+        language=holder.language,
+        plan=_plan(session, settings, holder.user_id),
+        whatsapp_number=settings.whatsapp_public_number,
     )
-    return CheckoutView(payment_id=started.payment_id, action=started.action, fields=started.fields)
+
+
+@router.post("/billing/link/checkout")
+def link_checkout(body: LinkStartInput, request: Request, session: DB) -> CheckoutView:
+    settings = _settings(request)
+    holder = links.read(session, settings, body.token, lock=True)
+    return _started(session, settings, holder.user_id, "link")
+
+
+def _receipt(session: Session, enrollment: RazorpayEnrollment) -> ReceiptView:
+    state = enrollment.status
+    plan = session.get(Subscription, enrollment.user_id)
+    if state == "cancelled":
+        status = "cancelled"
+    elif enrollment.paid_invoices:
+        status = "paid"
+    elif (
+        state == "authenticated"
+        and enrollment.first_charge_at
+        and enrollment.first_charge_at > datetime.now(UTC)
+    ):
+        status = "scheduled"
+    elif state == "expired":
+        status = "abandoned"
+    elif state == "halted":
+        status = "failed"
+    elif state == "created":
+        status = "started"
+    else:
+        status = "pending"
+    return ReceiptView(
+        status=status,
+        covers_to=plan.paid_through if enrollment.paid_invoices and plan else None,
+        first_charge_at=enrollment.first_charge_at,
+        autopay=state != "created" and state not in razorpay.TERMINAL,
+    )
+
+
+def _confirm(
+    session: Session, settings: Settings, user_id: UUID, body: Confirmation
+) -> ReceiptView:
+    enrollment = checkout.confirm(
+        session,
+        settings,
+        user_id,
+        body.checkout_id,
+        body.razorpay_subscription_id,
+        body.razorpay_payment_id,
+        body.razorpay_signature,
+    )
+    return _receipt(session, enrollment)
+
+
+@router.post("/billing/checkout/confirm")
+def confirm_checkout(
+    body: Confirmation, request: Request, session: DB, user_id: CurrentUser
+) -> ReceiptView:
+    return _confirm(session, _settings(request), user_id, body)
+
+
+@router.post("/billing/link/checkout/confirm")
+def confirm_link(body: LinkConfirmation, request: Request, session: DB) -> ReceiptView:
+    settings = _settings(request)
+    holder = links.read(session, settings, body.token, lock=True)
+    return _confirm(session, settings, holder.user_id, body)
 
 
 @router.post("/billing/receipt")
-def receipt(body: ReceiptInput, request: Request, session: DB) -> ReceiptView:
-    """One payment's outcome by its unguessable ID; a pending one is re-checked with PayU."""
-    settings = _settings(request)
+def receipt(body: ReceiptInput, session: DB) -> ReceiptView:
+    enrollment = session.get(RazorpayEnrollment, body.payment_id)
+    if enrollment:
+        return _receipt(session, enrollment)
     payment = session.get(BillingPayment, body.payment_id)
     if payment is None or payment.kind != "checkout":
         raise HTTPException(404)
-    now = datetime.now(UTC)
-    open_ = settings.billing_enabled and payment.status in {"started", "pending"}
-    if open_ and now - payment.updated_at > RECHECK:
-        txnid, payment_id = payment.txnid, payment.id
-        session.execute(
-            update(BillingPayment).where(BillingPayment.id == payment_id).values(updated_at=now)
-        )
-        session.commit()
-        try:
-            with PayUClient(settings) as client:
-                checkout.reconcile(session, settings, client, [txnid], now=now)
-        except PayUUnavailable:
-            session.rollback()
-        payment = session.get(BillingPayment, payment_id) or payment
     return ReceiptView(
-        status=payment.status,  # type: ignore[arg-type]
-        covers_to=payment.covers_to,
-        autopay=payment.mandate_registered,
+        status=payment.status,
+        covers_to=payment.covers_to,  # type: ignore[arg-type]
+        autopay=False,
     )
 
 
@@ -166,16 +240,6 @@ def payments(session: DB, user_id: CurrentUser) -> PaymentsView:
     )
 
 
-@router.patch("/billing/contact")
-def update_contact(
-    body: ContactInput, request: Request, session: DB, user_id: CurrentUser
-) -> ContactView:
-    settings = _settings(request)
-    contact.save(session, settings, user_id, email=body.email, phone=body.phone)
-    session.commit()
-    return _plan(session, settings, user_id).contact
-
-
 @router.post("/billing/autopay/cancel")
 def cancel_autopay(request: Request, session: DB, user_id: CurrentUser) -> PlanView:
     settings = _settings(request)
@@ -183,125 +247,68 @@ def cancel_autopay(request: Request, session: DB, user_id: CurrentUser) -> PlanV
     return _plan(session, settings, user_id)
 
 
-@router.post("/billing/link")
-def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
+class EventSubscription(BaseModel):
+    id: str = Field(pattern=razorpay.SUB_ID)
+    plan_id: str = Field(pattern=razorpay.PLAN_ID)
+
+
+class EventEntity(BaseModel):
+    entity: EventSubscription
+
+
+class EventPayload(BaseModel):
+    subscription: EventEntity
+
+
+class EventEnvelope(BaseModel):
+    account_id: str
+    event: str
+
+
+async def _signed_webhook(request: Request) -> tuple[str, EventSubscription] | None:
     settings = _settings(request)
-    holder = links.read(session, settings, body.token)
-    return LinkView(
-        language=holder.language,
-        plan=_plan(session, settings, holder.user_id),
-        whatsapp_number=settings.whatsapp_public_number,
-    )
-
-
-@router.post("/billing/link/checkout")
-def link_checkout(body: LinkCheckoutInput, request: Request, session: DB) -> CheckoutView:
-    settings = _settings(request)
-    holder = links.read(session, settings, body.token)
-    started = checkout.start(
-        session,
-        settings,
-        holder.user_id,
-        email=body.email,
-        phone=body.phone,
-        via="link",
-        hindi=holder.language == "hi",
-    )
-    return CheckoutView(payment_id=started.payment_id, action=started.action, fields=started.fields)
-
-
-async def _body(request: Request) -> bytes:
+    if not settings.razorpay_configured or settings.razorpay_webhook_secret is None:
+        raise HTTPException(503)
     body = bytearray()
     async for chunk in request.stream():
-        body += chunk
-        if len(body) > MAX_PAYU_BODY:
+        if len(body) + len(chunk) > 65_536:
             raise HTTPException(413)
-    return bytes(body)
-
-
-async def payu_form(request: Request) -> dict[str, str]:
-    """PayU's form post, read with a size limit. Anything else (refund or dispute JSON) is empty."""
-    body = await _body(request)
-    if not request.headers.get("content-type", "").startswith("application/x-www-form-urlencoded"):
-        return {}
+        body.extend(chunk)
+    if not razorpay.valid_signature(
+        settings.razorpay_webhook_secret.get_secret_value(),
+        bytes(body),
+        request.headers.get("X-Razorpay-Signature", ""),
+    ):
+        raise HTTPException(401)
     try:
-        pairs = parse_qsl(
-            body.decode("utf-8", "replace"), keep_blank_values=True, max_num_fields=150
-        )
-    except ValueError:
-        return {}
-    return {key: value for key, value in pairs if len(key) <= 64 and len(value) <= 4096}
-
-
-async def payu_json(request: Request) -> dict[str, object]:
-    body = await _body(request)
+        event = EventEnvelope.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(400) from None
+    if event.account_id != settings.razorpay_account_id:
+        raise HTTPException(401)
+    if event.event not in checkout.WEBHOOK_EVENTS:
+        return None
+    event_id = request.headers.get("X-Razorpay-Event-Id", "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", event_id):
+        raise HTTPException(400)
     try:
-        value = json.loads(body or b"{}")
-    except ValueError:
-        return {}
-    return value if isinstance(value, dict) else {}
+        return event_id, SubscriptionEnvelope.model_validate_json(body).payload.subscription.entity
+    except ValidationError:
+        raise HTTPException(400) from None
 
 
-PayUForm = Annotated[dict[str, str], Depends(payu_form)]
+class SubscriptionEnvelope(BaseModel):
+    payload: EventPayload
 
 
-@router.post("/payu/return")
-def payu_return(
-    request: Request, session: DB, fields: PayUForm, background: BackgroundTasks
-) -> RedirectResponse:
-    """Where PayU sends the browser back (surl, furl and curl)."""
-    settings = _settings(request)
-    web = str(settings.web_app_url).rstrip("/") if settings.web_app_url else ""
-    if not settings.billing_enabled:
-        return RedirectResponse(f"{web}/plan", status_code=303)
-    payment, reason = checkout.receive(session, settings, fields)
-    if payment is None:
-        logger.warning("billing.return_rejected", extra={"outcome": reason, "provider": "payu"})
-        return RedirectResponse(f"{web}/plan?payment=unknown", status_code=303)
-    if payment.status in {"started", "pending"}:
-        background.add_task(
-            checkout.confirm_soon, request.app.state.engine, settings, payment.txnid
-        )
-    path = "/pay" if payment.started_via == "link" else "/plan"
-    return RedirectResponse(f"{web}{path}?payment={payment.id}", status_code=303)
-
-
-@router.post("/payu/webhook", response_model=None)
-def payu_webhook(request: Request, session: DB, fields: PayUForm) -> JSONResponse:
-    """PayU's Successful and Failed payment events (form posts); refunds and disputes are logged."""
-    settings = _settings(request)
-    if not settings.billing_enabled or not fields:
-        logger.info("billing.webhook", extra={"outcome": "ignored", "provider": "payu"})
-        return JSONResponse({"received": True})
-    payment, reason = checkout.receive(session, settings, fields)
-    logger.info("billing.webhook", extra={"outcome": reason, "provider": "payu"})
-    if reason == "bad_hash":
-        return error_response(request, 400, "invalid_request", "Request could not be verified.")
-    # Another app's payment on the same PayU account (wrong key or a txnid FinBoy did not make).
-    return JSONResponse({"received": True})
-
-
-@router.post("/payu/mandate")
-def payu_mandate(
-    request: Request,
-    background: BackgroundTasks,
-    notice: Annotated[dict[str, object], Depends(payu_json)],
+@router.post("/razorpay/webhook")
+def webhook(
+    session: DB,
+    event: Annotated[tuple[str, EventSubscription] | None, Depends(_signed_webhook)],
 ) -> dict[str, bool]:
-    """A bank's mandate cancellation or change; FinBoy checks PayU's own status before acting."""
-    settings = _settings(request)
-    mandate = next(
-        (
-            str(notice[name])
-            for name in ("authPayuId", "authpayuid", "authPayuid")
-            if isinstance(notice.get(name), (str, int))
-        ),
-        "",
+    queued = bool(event and checkout.queue_event(session, event[0], event[1].id, event[1].plan_id))
+    logger.info(
+        "billing.webhook",
+        extra={"outcome": "queued" if queued else "ignored", "provider": "razorpay"},
     )
-    if settings.billing_enabled and PAYU_ID.fullmatch(mandate):
-        background.add_task(_bank_notice, request.app.state.engine, settings, mandate)
-    return {"received": True}
-
-
-def _bank_notice(engine: Engine, settings: Settings, mandate: str) -> None:
-    with Session(engine) as session:
-        mandates.on_bank_notice(session, settings, mandate)
+    return {"ok": True}

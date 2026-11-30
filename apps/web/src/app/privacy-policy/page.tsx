@@ -83,10 +83,9 @@ export default function PrivacyPolicyPage() {
           (at most 80 characters per field) that show where a figure came from.
         </li>
         <li>
-          If you pay for Premium: an encrypted copy of the email address and phone number PayU
-          needs for your receipt (with WhatsApp, we use the number you sign in with), your plan
-          dates, and a record of each payment — the amount, the dates it covers, its status, the
-          kind of payment (like UPI or card, never the number) and PayU&apos;s reference.
+          If you pay for Premium: Razorpay collects receipt contact details in its checkout.
+          FinBoy keeps your plan dates and payment records, including the amount, status, coverage,
+          payment method and provider reference.
         </li>
       </ul>
 
@@ -101,7 +100,7 @@ export default function PrivacyPolicyPage() {
         <li>Statement PDFs, full emails, login codes, Google sign-in tokens or passwords.</li>
         <li>
           The card numbers, UPI IDs, bank account details, PINs or OTPs that payments to FinBoy
-          need. These stay with PayU and your bank. Never send FinBoy a PIN or OTP.
+          need. These stay with Razorpay and your bank. Never send FinBoy a PIN or OTP.
         </li>
       </ul>
 
@@ -120,7 +119,7 @@ export default function PrivacyPolicyPage() {
         and Malayalam, and spoken Malayalam replies), Groq (speech in English and Hindi), Resemble
         (spoken English and Hindi replies), Meta (delivering WhatsApp messages), Cloudflare
         (storing the voice notes and photos FinBoy keeps, if you agree, and feedback screenshots) and Google (sign-in and, if
-        you connect it, Gmail). If you pay for Premium, PayU processes the payment and
+        you connect it, Gmail). If you pay for Premium, Razorpay processes the payment and
         receives your email address and phone number for the receipt. FinBoy never sells your data
         and never shows ads.
       </p>

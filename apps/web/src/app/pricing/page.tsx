@@ -67,31 +67,27 @@ export default function PricingPage() {
           your records stay as they are.
         </li>
         <li>
-          If you pay during your trial, your paid month starts when the trial ends, so you lose no
-          free days.
+          You can set up AutoPay during the trial. Your first monthly debit is due when it ends.
         </li>
       </ul>
 
       <h2>Paying</h2>
       <ul>
         <li>
-          Pay from Plan in the web app, or from the link FinBoy sends you on WhatsApp. You pay on
-          PayU&apos;s secure page by UPI, card or net banking.
+          Pay from Plan in the web app, or from the link FinBoy sends you on WhatsApp. Razorpay Checkout lets you authorize UPI AutoPay or an eligible recurring card.
         </li>
         <li>
           {PREMIUM_PRICE} is the full price; FinBoy adds no fees. Each payment adds one calendar
           month — for example, 2 December to 2 January.
         </li>
         <li>
-          Where PayU offers it, you can turn on UPI AutoPay or card auto-renew while paying, so each
-          month renews by itself. You&apos;re told before every renewal charge, and you can turn
-          AutoPay off at any time from Plan, your UPI app or your bank.
+          Premium renews by AutoPay. You can turn it off from Plan, your UPI app or your bank. Your bank may show a temporary verification charge when you authorize before the first debit.
         </li>
       </ul>
 
       <h2>How Premium is delivered</h2>
       <p>
-        Premium is an online service; nothing is shipped. It switches on as soon as PayU confirms
+        Premium is an online service; nothing is shipped. It switches on as soon as Razorpay confirms
         your payment — usually within a minute — in the web app and on WhatsApp together. If your
         bank takes longer to confirm, Premium switches on by itself when it does.
       </p>

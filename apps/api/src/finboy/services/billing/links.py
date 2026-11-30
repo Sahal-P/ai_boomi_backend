@@ -42,7 +42,7 @@ def link(settings: Settings, user_id: UUID, epoch: int, language: str) -> str:
     return f"{base}/pay#{token(settings, user_id, epoch, language)}"
 
 
-def read(session: Session, settings: Settings, value: str) -> Holder:
+def read(session: Session, settings: Settings, value: str, *, lock: bool = False) -> Holder:
     """The household a pay link names, while it is fresh and the household still exists."""
     if not value or len(value) > 512:
         raise AccessError("link_expired")
@@ -54,11 +54,10 @@ def read(session: Session, settings: Settings, value: str) -> Holder:
         user_id, epoch_number = UUID(user), int(epoch)
     except InvalidToken, ValueError, UnicodeError:
         raise AccessError("link_expired") from None
-    row = session.execute(
-        select(User.session_epoch, User.deleted_at, User.suspended_at, User.pilot).where(
-            User.id == user_id
-        )
-    ).one_or_none()
+    query = select(User.session_epoch, User.deleted_at, User.suspended_at, User.pilot).where(
+        User.id == user_id
+    )
+    row = session.execute(query.with_for_update() if lock else query).one_or_none()
     if row is None or not active(row) or row.pilot or row.session_epoch != epoch_number:
         raise AccessError("link_expired")
     return Holder(user_id, language if language in LANGUAGES else "en")  # type: ignore[arg-type]

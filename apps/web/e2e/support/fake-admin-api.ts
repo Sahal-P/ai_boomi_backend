@@ -231,8 +231,8 @@ export class FakeAdminApi {
     ];
     const family = { household_id: adminIds.family, short_id: short(adminIds.family), household_name: "Asha Menon" };
     this.payments = [
-      { id: adminIds.payment, ...family, created_at: at(0.2), amount_minor: 29900, status: "pending", kind: "checkout", mode: "UPI", txnid: "FBSYNTH0001", payu_id: null, error_code: null, covers_to: null },
-      { id: uuid("60000000", 2), ...family, created_at: at(12), amount_minor: 29900, status: "paid", kind: "checkout", mode: "CC", txnid: "FBSYNTH0002", payu_id: "403993715500000002", error_code: null, covers_to: at(-20) },
+      { id: adminIds.payment, ...family, created_at: at(0.2), amount_minor: 9900, status: "pending", kind: "checkout", mode: "UPI", txnid: "FBSYNTH0001", provider_reference: null, error_code: null, covers_to: null },
+      { id: uuid("60000000", 2), ...family, created_at: at(12), amount_minor: 9900, status: "paid", kind: "checkout", mode: "CC", txnid: "FBSYNTH0002", provider_reference: "403993715500000002", error_code: null, covers_to: at(-20) },
     ];
     this.admins = [
       { id: adminIds.me, email: ADMIN_EMAIL, active: true, must_change_password: this.mustChange, last_login_at: at(0), created_at: at(30), you: true },
@@ -429,7 +429,7 @@ export class FakeAdminApi {
         active: { today: 1, week: 3, month: 4 },
         plans: counts("plan"),
         paid_this_month: 1,
-        received_this_month_minor: 29900,
+        received_this_month_minor: 9900,
         open_payments: 1,
         usage_today: { ai: 14, voice: 6 },
         deliveries_week: { delivered: 31, read: 18, failed: 1 },
@@ -443,10 +443,10 @@ export class FakeAdminApi {
         database: "connected",
         schema_status: "current",
         schema_head: "0014_admin",
-        flags: { signup_enabled: true, whatsapp_enabled: true, billing_enabled: true, payu_autopay_enabled: false, billing_owner_included: true, triage_enabled: false, statement_import_enabled: false, gmail_for_new_accounts: false },
+        flags: { signup_enabled: true, whatsapp_enabled: true, billing_enabled: true, billing_checkout_enabled: false, billing_owner_included: true, triage_enabled: false, statement_import_enabled: false, gmail_for_new_accounts: false },
         limits: { signup_limit: 100, session_days: 30, daily_ai_limit: 20, daily_voice_limit: 10, admin_session_hours: 8 },
-        providers: { assistant: "configured", transcription: "configured", english_hindi_speech: "configured", malayalam_speech: "missing", gmail: "configured", whatsapp: "configured", fast_decisions: "off", payu: "configured", email: "configured" },
-        payu_environment: "production",
+        providers: { assistant: "configured", transcription: "configured", english_hindi_speech: "configured", malayalam_speech: "missing", gmail: "configured", whatsapp: "configured", fast_decisions: "off", razorpay: "configured", email: "configured" },
+        razorpay_mode: "live",
         active_imports: 0,
         open_payments: 1,
       });
@@ -487,7 +487,7 @@ export class FakeAdminApi {
     if ((match = path.match(/^\/api\/v1\/admin\/payments\/([0-9a-f-]{36})\/reconcile$/)) && method === "POST") {
       const payment = this.payments.find((item) => item.id === match?.[1]);
       if (!payment) return envelope(404, "not_found");
-      Object.assign(payment, { status: "paid", payu_id: "403993715500000001", covers_to: at(-30) });
+      Object.assign(payment, { status: "paid", provider_reference: "403993715500000001", covers_to: at(-30) });
       this.record("payment_reconciled", String(payment.household_id), { payment: String(payment.id) });
       return ok(payment);
     }

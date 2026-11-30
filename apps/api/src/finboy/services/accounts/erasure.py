@@ -67,9 +67,9 @@ def erase_self_serve(
 ) -> dict[str, int]:
     """AutoPay off at the bank, Gmail revoked, records erased and audited, in one commit.
 
-    AutoPay goes first because `mandates.turn_off` commits or rolls back by itself, which would
-    otherwise drop audit rows added before it. `also` adds the caller's own audit entry to the
-    same transaction. Raises MailError("import_busy") while an import runs, and ValueError for
+    Confirm cancellation while holding the household lock, before removing any data.
+    `also` adds the caller's own audit entry to the same transaction. Raises
+    MailError("import_busy") while an import runs, and ValueError for
     the owner or a household that isn't self-serve.
     """
     with import_lock(engine, user_id):

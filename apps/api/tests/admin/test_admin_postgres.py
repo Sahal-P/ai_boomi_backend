@@ -21,7 +21,7 @@ from finboy.core.clock import IST, today_ist
 from finboy.core.config import LOCAL_USER_ID, Settings
 from finboy.core.errors import AccessError
 from finboy.db.models.admin import AdminEvent, AdminSession, AdminUser
-from finboy.db.models.billing import BillingPayment
+from finboy.db.models.billing import BillingPayment, RazorpayEnrollment
 from finboy.db.models.core import User
 from finboy.db.models.ledger import Transaction
 from finboy.db.models.mail import AuditEvent
@@ -390,24 +390,37 @@ def test_premium_payments_and_tidying_sign_ups(
         (row["id"], row["household_name"]) for row in pending["items"]
     ]
 
-    class PayU:
+    with pg() as session:
+        session.add(
+            RazorpayEnrollment(
+                user_id=family,
+                subscription_id="sub_admintest",
+                plan_id="plan_monthly99",
+                status="active",
+                started_via="web",
+                expires_at=datetime.now(UTC),
+            )
+        )
+        session.commit()
+
+    class Provider:
         def __init__(self, _settings: Settings) -> None:
             pass
 
-        def __enter__(self) -> PayU:
+        def __enter__(self) -> Provider:
             return self
 
         def __exit__(self, *_args: object) -> None:
             return None
 
-    def settle(session, _settings, _client, txnids: list[str]) -> None:
+    def settle(session, _client, enrollment, _now, *, settings) -> None:
         session.execute(
             update(BillingPayment)
-            .where(BillingPayment.txnid.in_(txnids))
+            .where(BillingPayment.user_id == enrollment.user_id)
             .values(status="paid", mode="UPI")
         )
 
-    monkeypatch.setattr(actions.payu, "PayUClient", PayU)
+    monkeypatch.setattr(actions.razorpay, "Client", Provider)
     monkeypatch.setattr(actions.checkout, "reconcile", settle)
     checked = mine.post(f"/api/v1/admin/payments/{payment_id}/reconcile")
     assert checked.status_code == 200 and checked.json()["status"] == "paid"
@@ -442,7 +455,7 @@ def test_overview_and_system_show_counts_and_settings_never_secrets(world: World
     system = mine.get("/api/v1/admin/system")
     body = system.json()
     assert (body["database"], body["schema_status"]) == ("connected", "current")
-    assert body["schema_head"] == "0024_record_changes" and body["flags"]["billing_enabled"] is True
+    assert body["schema_head"] == "0025_razorpay" and body["flags"]["billing_enabled"] is True
     assert body["limits"]["admin_session_hours"] == settings.admin_session_hours
     assert set(body["providers"].values()) <= {"configured", "missing", "disabled", "off"}
     for secret in (ENCRYPTION_KEY, SESSION_KEY, "s4ltForTestsOnly", "tEsTkY", "postgresql"):

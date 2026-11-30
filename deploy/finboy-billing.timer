@@ -1,10 +1,10 @@
 [Unit]
-Description=FinBoy Premium billing, every 15 minutes (UPI debits skip NPCI's peak hours)
+Description=FinBoy Razorpay subscription reconciliation
 
 [Timer]
-OnCalendar=*:0/15
+OnCalendar=minutely
 Persistent=false
-RandomizedDelaySec=60
+RandomizedDelaySec=5
 
 [Install]
 WantedBy=timers.target

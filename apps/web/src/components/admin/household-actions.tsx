@@ -101,7 +101,7 @@ const COPY: Record<HouseholdAction, Copy> = {
   pay_link: {
     title: "Create a pay link?",
     body: (detail) =>
-      `The link pays ₹299 for ${who(detail)} and works for 7 days. Anyone holding it can pay, so send it only to the household, privately. It's shown once.`,
+      `The link pays ₹99 for ${who(detail)} and works for 7 days. Anyone holding it can pay, so send it only to the household, privately. It's shown once.`,
     confirm: "Create link",
     busy: "Creating…",
     done: "Pay link created.",

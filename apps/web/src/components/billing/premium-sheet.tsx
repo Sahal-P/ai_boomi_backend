@@ -2,16 +2,16 @@
 
 import { Camera, FileText, LoaderCircle, Lock, MessageCircleQuestion, Mic } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
-import { ContactFields } from "@/components/billing/contact-fields";
+import { useId, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { type ContactInput, type Plan, startCheckout } from "@/lib/api/billing";
+import { confirmCheckout, type Plan, startCheckout } from "@/lib/api/billing";
 import { describeProblem, type Problem } from "@/lib/messages";
 import { FEATURE_LINES, type Feature, premiumUntil, rupees, shortDate, startsLine } from "@/lib/plan";
-import { preconnectPayU, submitToPayU } from "@/lib/payu";
+import { loadRazorpay, openRazorpay } from "@/lib/razorpay";
 
 export const BENEFITS = [
   { key: "voice", icon: Mic, text: "Voice notes and spoken replies, in English, Hindi and Malayalam" },
@@ -20,10 +20,6 @@ export const BENEFITS = [
   { key: "statement", icon: FileText, text: "Months of history from a Google Pay statement" },
 ] as const;
 
-/**
- * The one upgrade sheet. Opening it warms the connection to PayU; Pay asks the API for a signed
- * form (one small request) and posts it to PayU at once, so the tap goes straight to checkout.
- */
 export function PremiumSheet({
   open,
   onOpenChange,
@@ -37,23 +33,34 @@ export function PremiumSheet({
 }) {
   const ids = useId();
   const wide = useMediaQuery("(min-width: 640px)");
-  const [contact, setContact] = useState<ContactInput>({});
+  const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-
-  useEffect(() => {
-    if (open) preconnectPayU(plan.checkout_origin);
-  }, [open, plan.checkout_origin]);
 
   async function pay() {
     setBusy(true);
     setProblem(null);
     try {
-      submitToPayU(await startCheckout(contact));
-      // The page is leaving for PayU; stay busy until it does.
+      await loadRazorpay();
+      const checkout = await startCheckout();
+      onOpenChange(false);
+      // Remove the sheet and its focus trap before Razorpay mounts the secure dialog.
+      await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+      const authorization = await openRazorpay(checkout);
+      if (!authorization) {
+        onOpenChange(true);
+        return;
+      }
+      try {
+        await confirmCheckout(authorization);
+      } finally {
+        router.push(`/plan?payment=${checkout.checkout_id}`);
+      }
     } catch (error) {
+      setProblem(describeProblem(error, "AutoPay couldn't start"));
+      onOpenChange(true);
+    } finally {
       setBusy(false);
-      setProblem(describeProblem(error, "Payment couldn't start"));
     }
   }
 
@@ -110,22 +117,20 @@ export function PremiumSheet({
               }}
             >
               {starts && <p className="rounded-2xl bg-ink/[0.04] p-3 text-sm leading-relaxed">{starts}</p>}
-              <ContactFields id={ids} contact={plan.contact} value={contact} onChange={setContact} disabled={busy} />
               {problem && <ProblemNotice problem={problem} />}
               <Button type="submit" size="lg" className="w-full" disabled={busy}>
                 {busy ? (
                   <>
-                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> Opening PayU…
+                    <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> Opening Razorpay…
                   </>
                 ) : (
-                  `Pay ${price}`
+                  `Set up AutoPay · ${price}/month`
                 )}
               </Button>
               <p className="flex items-start gap-2 text-xs leading-relaxed text-ink-soft">
                 <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span>
-                  Next: PayU&apos;s secure page — UPI, card or net banking.
-                  {plan.autopay_available && " Tick AutoPay there to renew by itself; turn it off any time."}{" "}
+                  Authorize monthly payments with UPI AutoPay or an eligible card on Razorpay. Your bank may show a temporary verification charge.{" "}
                   <Link href="/terms" className="underline underline-offset-2">
                     Terms
                   </Link>{" "}
@@ -143,7 +148,7 @@ export function PremiumSheet({
                   ? "AutoPay renews your Premium by itself."
                   : until
                     ? `You're all set — Premium until ${shortDate(until)}.`
-                    : "You're all set."}
+                    : "New subscriptions are temporarily unavailable."}
               </p>
               <Button asChild variant="outline" className="w-full">
                 <Link href="/plan" onClick={() => onOpenChange(false)}>

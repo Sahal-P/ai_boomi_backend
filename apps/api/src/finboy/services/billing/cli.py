@@ -3,7 +3,7 @@
 python -m finboy.services.billing.cli run
 python -m finboy.services.billing.cli status <household-uuid>
 python -m finboy.services.billing.cli grant <household-uuid> --days 30
-python -m finboy.services.billing.cli reconcile <txnid>
+python -m finboy.services.billing.cli check-provider
 python -m finboy.services.billing.cli link <household-uuid> --language hi
 
 Locally, prefix each with `uv run --package finboy-api`.
@@ -24,7 +24,7 @@ from finboy.db.models.billing import BillingPayment
 from finboy.db.models.core import User
 from finboy.db.session import build_engine
 from finboy.services.accounts import households
-from finboy.services.billing import checkout, links, payu, plans, renewals
+from finboy.services.billing import links, plans, razorpay, renewals
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -34,21 +34,22 @@ def main(argv: list[str] | None = None) -> int:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("run", help="reconcile payments and renew AutoPay plans (the timer)")
+    commands.add_parser("run", help="reconcile Razorpay subscriptions (the timer)")
     status = commands.add_parser("status", help="one household's plan and payment counts")
     status.add_argument("household", type=UUID)
     grant = commands.add_parser("grant", help="add days of Premium without a payment (support)")
     grant.add_argument("household", type=UUID)
     grant.add_argument("--days", type=int, choices=range(1, 367), required=True, metavar="1-366")
-    one = commands.add_parser("reconcile", help="ask PayU about one payment now")
-    one.add_argument("txnid")
+    commands.add_parser("check-provider", help="verify the configured monthly plan")
     pay = commands.add_parser("link", help="print a household's 7-day pay link, to send privately")
     pay.add_argument("household", type=UUID)
     pay.add_argument("--language", choices=["en", "hi", "ml"], default="en")
     args = parser.parse_args(argv)
 
     settings = Settings()
-    if not settings.billing_enabled:
+    if args.command in {"run", "check-provider"} and not settings.razorpay_configured:
+        return 2
+    if args.command not in {"run", "check-provider"} and not settings.billing_enabled:
         print("Billing is off (BILLING_ENABLED=false); nothing to do.")
         return 0
     engine = build_engine(settings)
@@ -56,9 +57,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         with factory() as session:
             if args.command == "run":
-                with payu.PayUClient(settings) as client:
+                with razorpay.Client(settings) as client:
                     summary = renewals.run(session, settings, client)
-                print(json.dumps(vars(summary)))
+                print(json.dumps(summary))
+                return int(summary["failed"] > 0)
             elif args.command == "status":
                 plan = plans.plan_for(session, settings, args.household)
                 counts = Counter(
@@ -90,12 +92,13 @@ def main(argv: list[str] | None = None) -> int:
                     return 2
                 print(links.link(settings, user.id, user.session_epoch, args.language))
             else:
-                if not payu.TXNID.fullmatch(args.txnid):
-                    print("Not a FinBoy txnid.", file=sys.stderr)
+                try:
+                    with razorpay.Client(settings) as client:
+                        client.require_plan(settings.razorpay_plan_id or "", plans.PRICE_MINOR)
+                except razorpay.Unavailable:
+                    print("Configured Razorpay plan could not be verified.", file=sys.stderr)
                     return 2
-                with payu.PayUClient(settings) as client:
-                    found = checkout.reconcile(session, settings, client, [args.txnid])
-                print("PayU knows this payment." if found else "PayU has no such payment yet.")
+                print("Razorpay monthly INR plan verified.")
     finally:
         engine.dispose()
     return 0

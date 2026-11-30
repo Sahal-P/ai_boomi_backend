@@ -49,6 +49,9 @@ export function statusLine(plan: Plan, now = new Date()): string {
   if (plan.state === "included") return "Premium included";
   if (plan.state === "free") return "Free plan";
   if (plan.state === "grace") return "Payment didn't go through";
+  if (plan.autopay_status === "authenticated") return "AutoPay scheduled";
+  if (plan.autopay_status === "pending") return "Payment pending";
+  if (plan.autopay_status === "halted" || plan.autopay_status === "paused") return "AutoPay needs attention";
   if (plan.renewal === "autopay") return "Premium · AutoPay on";
   const until = premiumUntil(plan);
   if (plan.state === "trial" && !plan.paid_through && plan.trial_ends_at) {
@@ -89,7 +92,7 @@ export function startsLine(plan: Plan, now = new Date()): string | null {
   const until = premiumUntil(plan);
   if (!until || new Date(until) <= now) return null;
   if (plan.state === "trial" && !plan.paid_through) {
-    return `Your free trial continues until ${shortDate(until)}; your first paid month starts then.`;
+    return `Your free trial continues until ${shortDate(until)}. Your first ₹99 debit is due then.`;
   }
-  return `Your next month starts on ${shortDate(until)}, when this one ends.`;
+  return `Your first ₹99 debit is due on ${shortDate(until)}, when your current coverage ends.`;
 }

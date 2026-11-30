@@ -20,11 +20,9 @@ from finboy.core.errors import AccessError
 from finboy.db.models.billing import Subscription
 from finboy.db.models.core import User
 
-PRICE_MINOR = 29900
+PRICE_MINOR = 9900
 TRIAL = timedelta(days=30)
 GRACE = timedelta(days=3)
-# Paying ahead adds a month on top of what is left; never more than this far ahead.
-PAY_AHEAD = timedelta(days=35)
 
 State = Literal["included", "trial", "active", "grace", "free"]
 Renewal = Literal["manual", "autopay", "off"]
@@ -48,13 +46,7 @@ class Plan:
         return max(t for t in (now, self.trial_ends_at, self.paid_through) if t is not None)
 
     def can_pay(self, now: datetime) -> bool:
-        if self.state == "included":
-            return False
-        if self.state == "grace":
-            return True  # a renewal is failing; paying now keeps Premium
-        if self.renewal == "autopay":
-            return False
-        return self.starts_next(now) - now <= PAY_AHEAD
+        return self.state != "included" and self.renewal != "autopay"
 
 
 INCLUDED = Plan("included")

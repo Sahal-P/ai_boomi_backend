@@ -20,12 +20,11 @@ export type PayWords = {
   benefits: [string, string, string, string];
   trial: (date: string) => string;
   next: (date: string) => string;
-  email: string;
-  phone: string;
   pay: (price: string) => string;
   opening: string;
   secure: string;
   autopay: string;
+  unavailable: string;
   allSet: (date: string) => string;
   back: string;
   expired: string;
@@ -38,6 +37,10 @@ export type PayWords = {
     paidThrough: (date: string) => string;
     autopay: string;
     done: string;
+    scheduled: string;
+    scheduledFor: (date: string) => string;
+    cancelled: string;
+    cancelledDetail: string;
     checking: string;
     confirming: string;
     confirmingDetail: string;
@@ -61,12 +64,11 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     ],
     trial: (date) => `Your free trial continues until ${date}; your first paid month starts then.`,
     next: (date) => `Your next month starts on ${date}, when this one ends.`,
-    email: "Email for receipts",
-    phone: "Mobile number",
-    pay: (price) => `Pay ${price}`,
-    opening: "Opening PayU…",
-    secure: "Next: PayU's secure page — UPI, card or net banking.",
-    autopay: "Tick AutoPay there to renew by itself; turn it off any time.",
+    pay: (price) => `Set up AutoPay · ${price}/month`,
+    opening: "Opening Razorpay…",
+    secure: "Authorize on Razorpay with UPI AutoPay or an eligible card.",
+    autopay: "Your bank may show a temporary verification charge. Cancel AutoPay any time.",
+    unavailable: "New subscriptions are temporarily unavailable.",
     allSet: (date) => `You're all set — Premium until ${date}.`,
     back: "Back to WhatsApp",
     expired: "This link has expired. Send any message to FinBoy on WhatsApp for a new one.",
@@ -79,6 +81,10 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
       paidThrough: (date) => `Paid through ${date}.`,
       autopay: "AutoPay is on — it renews by itself.",
       done: "Done",
+      scheduled: "AutoPay scheduled",
+      scheduledFor: (date) => `Your first ₹99 debit is scheduled for ${date}.`,
+      cancelled: "AutoPay cancelled",
+      cancelledDetail: "Future debits have stopped.",
       checking: "Checking your payment…",
       confirming: "Confirming with your bank…",
       confirmingDetail: "This usually takes under a minute. You can go back to WhatsApp — Premium switches on by itself.",
@@ -100,12 +106,11 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     ],
     trial: (date) => `आपका मुफ़्त Premium ${date} तक चलेगा; पहला भुगतान वाला महीना उसके बाद शुरू होगा।`,
     next: (date) => `आपका अगला महीना ${date} से शुरू होगा, जब यह ख़त्म होगा।`,
-    email: "रसीद के लिए ईमेल",
-    phone: "मोबाइल नंबर",
-    pay: (price) => `${price} भुगतान करें`,
-    opening: "PayU खुल रहा है…",
-    secure: "आगे: PayU का सुरक्षित पेज — UPI, कार्ड या नेट बैंकिंग।",
-    autopay: "हर महीने अपने-आप भुगतान के लिए वहाँ AutoPay चुनें; कभी भी बंद कर सकते हैं।",
+    pay: (price) => `AutoPay चालू करें · ${price}/महीना`,
+    opening: "Razorpay खुल रहा है…",
+    secure: "Razorpay पर UPI AutoPay या योग्य कार्ड से अनुमति दें।",
+    autopay: "आपका बैंक पुष्टि के लिए अस्थायी शुल्क दिखा सकता है। AutoPay कभी भी बंद करें।",
+    unavailable: "नए सब्सक्रिप्शन अभी उपलब्ध नहीं हैं।",
     allSet: (date) => `सब ठीक है — Premium ${date} तक है।`,
     back: "WhatsApp पर वापस जाएँ",
     expired: "यह लिंक पुराना हो गया है। नया लिंक पाने के लिए FinBoy को WhatsApp पर कोई भी संदेश भेजिए।",
@@ -118,6 +123,10 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
       paidThrough: (date) => `${date} तक का भुगतान हो गया।`,
       autopay: "AutoPay चालू है — हर महीने अपने-आप भुगतान होगा।",
       done: "ठीक है",
+      scheduled: "AutoPay तय है",
+      scheduledFor: (date) => `पहला ₹99 भुगतान ${date} को होगा।`,
+      cancelled: "AutoPay बंद है",
+      cancelledDetail: "आगे कोई भुगतान नहीं कटेगा।",
       checking: "आपका भुगतान देख रहे हैं…",
       confirming: "आपके बैंक से पुष्टि हो रही है…",
       confirmingDetail: "आमतौर पर एक मिनट से कम लगता है। आप WhatsApp पर लौट सकते हैं — Premium अपने-आप चालू हो जाएगा।",
@@ -139,12 +148,11 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     ],
     trial: (date) => `നിങ്ങളുടെ സൗജന്യ Premium ${date} വരെ തുടരും; ആദ്യ പണമടച്ച മാസം അതിനുശേഷം തുടങ്ങും.`,
     next: (date) => `നിങ്ങളുടെ അടുത്ത മാസം ${date}-ന് തുടങ്ങും, ഇത് തീരുമ്പോൾ.`,
-    email: "രസീതിനുള്ള ഇമെയിൽ",
-    phone: "മൊബൈൽ നമ്പർ",
-    pay: (price) => `${price} അടയ്ക്കൂ`,
-    opening: "PayU തുറക്കുന്നു…",
-    secure: "അടുത്തത്: PayU-ന്റെ സുരക്ഷിത പേജ് — UPI, കാർഡ് അല്ലെങ്കിൽ നെറ്റ് ബാങ്കിംഗ്.",
-    autopay: "എല്ലാ മാസവും സ്വയം പുതുക്കാൻ അവിടെ AutoPay തിരഞ്ഞെടുക്കൂ; എപ്പോൾ വേണമെങ്കിലും നിർത്താം.",
+    pay: (price) => `AutoPay സജ്ജമാക്കൂ · ${price}/മാസം`,
+    opening: "Razorpay തുറക്കുന്നു…",
+    secure: "Razorpay-ൽ UPI AutoPay അല്ലെങ്കിൽ യോഗ്യമായ കാർഡ് ഉപയോഗിച്ച് അനുമതി നൽകൂ.",
+    autopay: "ബാങ്ക് താൽക്കാലിക സ്ഥിരീകരണ ചാർജ് കാണിച്ചേക്കാം. AutoPay എപ്പോൾ വേണമെങ്കിലും നിർത്താം.",
+    unavailable: "പുതിയ സബ്സ്ക്രിപ്ഷനുകൾ ഇപ്പോൾ ലഭ്യമല്ല.",
     allSet: (date) => `എല്ലാം ശരിയാണ് — Premium ${date} വരെ ഉണ്ട്.`,
     back: "WhatsApp-ലേക്ക് മടങ്ങൂ",
     expired: "ഈ ലിങ്കിന്റെ കാലാവധി കഴിഞ്ഞു. പുതിയ ലിങ്കിന് FinBoy-ക്ക് WhatsApp-ൽ ഏതെങ്കിലും സന്ദേശം അയക്കൂ.",
@@ -157,6 +165,10 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
       paidThrough: (date) => `${date} വരെ പണമടച്ചു.`,
       autopay: "AutoPay ഓണാണ് — എല്ലാ മാസവും സ്വയം പുതുക്കും.",
       done: "ശരി",
+      scheduled: "AutoPay ഷെഡ്യൂൾ ചെയ്തു",
+      scheduledFor: (date) => `ആദ്യ ₹99 പേയ്മെന്റ് ${date}-ന് നടക്കും.`,
+      cancelled: "AutoPay റദ്ദാക്കി",
+      cancelledDetail: "ഇനി പണം ഈടാക്കില്ല.",
       checking: "നിങ്ങളുടെ പേയ്മെന്റ് പരിശോധിക്കുന്നു…",
       confirming: "നിങ്ങളുടെ ബാങ്കിൽ നിന്ന് ഉറപ്പാക്കുന്നു…",
       confirmingDetail: "സാധാരണ ഒരു മിനിറ്റിൽ താഴെ മതി. WhatsApp-ലേക്ക് മടങ്ങാം — Premium സ്വയം ഓണാകും.",

@@ -16,7 +16,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 const planSnapshot = [
-  { name: "FinBoy", href: "/pricing", plan: "Free text entries; 30-day Premium trial. Premium is ₹299/month if you choose to continue." },
+  { name: "FinBoy", href: "/pricing", plan: "Free text entries; 30-day Premium trial. Premium is ₹99/month if you choose to continue." },
   { name: "Expensebit", href: "https://expensebit.com/pricing", plan: "Free during beta. Its page says early users keep their current access free; Plus is planned for later." },
   { name: "Spendzbot", href: "https://spendzbot.com/faq", plan: "Its FAQ says WhatsApp tracking and the dashboard are free while the product grows." },
   { name: "Xpensy", href: "https://xpensy.in/", plan: "The free plan lists WhatsApp tracking at 30/month. New accounts get a 60-day Premium trial; Premium is ₹99/month." },

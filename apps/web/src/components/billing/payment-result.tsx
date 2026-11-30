@@ -11,7 +11,7 @@ const FIRST_DELAY = 1_500;
 const LONGEST_DELAY = 5_000;
 const GIVE_UP_AFTER = 60_000;
 
-/** Polls one payment until PayU's answer is known: fast at first, then backing off. */
+/** Polls one payment until Razorpay's answer is known: fast at first, then backing off. */
 export function useReceipt(paymentId: string | null, onPaid?: () => void) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
@@ -31,7 +31,7 @@ export function useReceipt(paymentId: string | null, onPaid?: () => void) {
         const next = await getReceipt(paymentId as string, controller.signal);
         if (controller.signal.aborted) return;
         setReceipt(next);
-        if (next.status === "paid") {
+        if (next.status === "paid" || next.status === "scheduled" || next.status === "cancelled") {
           paid.current?.();
           return;
         }
@@ -75,7 +75,7 @@ function DrawnCheck() {
 }
 
 /**
- * What happened at PayU, shown the moment the person is back: a yellow moment when it is paid,
+ * What happened at Razorpay, shown the moment the person is back: a yellow moment when it is paid,
  * a calm wait while the bank confirms, and a plain way to try again when it did not go through.
  */
 export function PaymentResult({
@@ -90,12 +90,16 @@ export function PaymentResult({
     paidThrough: (date: string) => `Paid through ${date}.`,
     autopay: "AutoPay is on — it renews by itself.",
     done: "Done",
+    scheduled: "AutoPay scheduled",
+    scheduledFor: (date: string) => `Your first ₹99 debit is scheduled for ${date}.`,
+    cancelled: "AutoPay cancelled",
+    cancelledDetail: "Future debits have stopped.",
     checking: "Checking your payment…",
     confirming: "Confirming with your bank…",
     confirmingDetail: "This usually takes under a minute. You can leave this page — Premium switches on by itself.",
-    slow: "Still confirming with your bank. Premium switches on as soon as it does; if money left your account and it doesn't, your bank returns it.",
+    slow: "Still confirming with Razorpay. You can leave this page and check your plan later.",
     failed: "Payment didn't go through",
-    failedDetail: "No charge was made. If money left your account, your bank returns it within 5–7 working days.",
+    failedDetail: "Check your payment method or open your plan to manage AutoPay.",
     retry: "Try again",
   },
 }: {
@@ -112,6 +116,10 @@ export function PaymentResult({
     paidThrough: (date: string) => string;
     autopay: string;
     done: string;
+    scheduled: string;
+    scheduledFor: (date: string) => string;
+    cancelled: string;
+    cancelledDetail: string;
     checking: string;
     confirming: string;
     confirmingDetail: string;
@@ -124,7 +132,17 @@ export function PaymentResult({
   const { receipt, waitedLong } = useReceipt(paymentId, onPaid);
   const failed = paymentId === "unknown" || receipt?.status === "failed" || receipt?.status === "abandoned";
 
-  if (receipt?.status === "paid") {
+  if (receipt?.status === "cancelled") {
+    return (
+      <section role="status" className="surface space-y-2 rounded-3xl p-5">
+        <h2 className="font-semibold">{words.cancelled}</h2>
+        <p className="text-sm text-ink-soft">{words.cancelledDetail}</p>
+        <Button onClick={onDone}>{words.done}</Button>
+      </section>
+    );
+  }
+  if (receipt?.status === "paid" || receipt?.status === "scheduled") {
+    const scheduled = receipt.status === "scheduled";
     return (
       <section
         role="status"
@@ -137,11 +155,13 @@ export function PaymentResult({
         <DrawnCheck />
         <div className="min-w-0 flex-1">
           <h2 className={onPage ? "text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.045em]" : "text-2xl font-extrabold tracking-[-0.045em]"}>
-            {words.paid}
+            {scheduled ? words.scheduled : words.paid}
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-sunflower-ink">
-            {receipt.covers_to && words.paidThrough(formatDate(receipt.covers_to))}{" "}
-            {receipt.autopay && words.autopay}
+            {scheduled && receipt.first_charge_at ? words.scheduledFor(formatDate(receipt.first_charge_at)) : (
+              <>{receipt.covers_to && words.paidThrough(formatDate(receipt.covers_to))}{" "}
+              {receipt.autopay && words.autopay}</>
+            )}
           </p>
         </div>
         <Button onClick={onDone}>{words.done}</Button>
@@ -167,7 +187,8 @@ export function PaymentResult({
       <LoaderCircle className="mt-0.5 size-5 shrink-0 motion-safe:animate-spin" aria-hidden="true" />
       <div>
         <h2 className="font-semibold">{receipt ? words.confirming : words.checking}</h2>
-        {receipt && <p className="mt-1 text-sm leading-relaxed text-ink-soft">{waitedLong ? words.slow : words.confirmingDetail}</p>}
+        {(receipt || waitedLong) && <p className="mt-1 text-sm leading-relaxed text-ink-soft">{waitedLong ? words.slow : words.confirmingDetail}</p>}
+        {waitedLong && <Button className="mt-3" variant="outline" onClick={onDone}>{words.done}</Button>}
       </div>
     </section>
   );

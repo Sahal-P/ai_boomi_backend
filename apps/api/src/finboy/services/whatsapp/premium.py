@@ -56,7 +56,7 @@ def stage(plan: plans.Plan, now: datetime) -> str | None:
     """Which trial nudge is due: 3 days left, the last day, or just ended (then never again)."""
     if plan.state == "grace":
         return "renewal_failed"
-    if plan.trial_ends_at is None or plan.paid_through is not None:
+    if plan.trial_ends_at is None or plan.paid_through is not None or plan.renewal == "autopay":
         return None
     left = days_left(plan, now)
     if plan.state == "free":

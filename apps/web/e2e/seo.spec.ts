@@ -115,8 +115,8 @@ test("comparison discloses the publisher and sources its competitor claims", asy
   await expect(page.getByText(/FinBoy publishes this guide/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Expensebit: WhatsApp tracker details" })).toHaveAttribute("href", "https://expensebit.com/whatsapp-expense-tracker");
   const plans = page.getByRole("table");
-  await expect(plans).toContainText("₹299/month");
-  await expect(plans).toContainText("₹99/month");
+  await expect(plans.getByRole("row", { name: /FinBoy/ })).toContainText("₹99/month");
+  await expect(plans.getByRole("row", { name: /Xpensy/ })).toContainText("₹99/month");
   await expect(plans.getByRole("link", { name: "Xpensy" })).toHaveAttribute("href", "https://xpensy.in/");
   await expect(plans.getByRole("link", { name: "Expensebit" })).toHaveAttribute("href", "https://expensebit.com/pricing");
   const scripts = await page.locator('script[type="application/ld+json"]').allTextContents();

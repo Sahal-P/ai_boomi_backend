@@ -1,4 +1,3 @@
-import re
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -166,20 +165,17 @@ class Settings(BaseSettings):
     whatsapp_public_number: str | None = Field(default=None, pattern=r"^[0-9]{7,20}$")
     gmail_for_new_accounts: bool = False
 
-    # Subscription round (docs/subscription-round/contract.md). Off until the human releases it;
-    # while off every household has every feature. The PayU salt never leaves the backend.
+    # Entitlements and new checkouts can be paused independently of payment reconciliation.
     billing_enabled: bool = False
-    # Households that signed up before this IST date get their 30-day trial from it instead.
+    billing_checkout_enabled: bool = False
     billing_launch_date: date | None = None
-    # False only to test billing locally as the owner (loopback development acts as the owner).
     billing_owner_included: bool = True
-    payu_environment: Literal["test", "production"] = "test"
-    payu_merchant_key: str | None = Field(default=None, pattern=r"^[A-Za-z0-9]{4,32}$")
-    payu_merchant_salt: SecretStr | None = None
-    # UPI AutoPay and card auto-renew ("Pay and Subscribe"), once PayU enables Subscriptions.
-    payu_autopay_enabled: bool = False
-    # The API's public origin; PayU returns the browser to <origin>/api/v1/payu/return.
-    api_public_url: AnyHttpUrl | None = None
+    razorpay_mode: Literal["test", "live"] = "test"
+    razorpay_key_id: str | None = Field(default=None, pattern=r"^rzp_(test|live)_[A-Za-z0-9]+$")
+    razorpay_key_secret: SecretStr | None = None
+    razorpay_webhook_secret: SecretStr | None = None
+    razorpay_plan_id: str | None = Field(default=None, pattern=r"^plan_[A-Za-z0-9]+$")
+    razorpay_account_id: str | None = Field(default=None, pattern=r"^acc_[A-Za-z0-9]+$")
 
     # Admin round (docs/admin-round/contract.md): how long an admin session lasts. Admin accounts
     # live in the database, so no admin secret is configured here.
@@ -244,9 +240,11 @@ class Settings(BaseSettings):
         "google_signin_client_id",
         "whatsapp_public_number",
         "billing_launch_date",
-        "payu_merchant_key",
-        "payu_merchant_salt",
-        "api_public_url",
+        "razorpay_key_id",
+        "razorpay_key_secret",
+        "razorpay_webhook_secret",
+        "razorpay_plan_id",
+        "razorpay_account_id",
         "r2_account_id",
         "r2_access_key_id",
         "r2_secret_access_key",
@@ -318,35 +316,37 @@ class Settings(BaseSettings):
                 raise ValueError("Production requires valid household access settings") from None
         return self
 
-    @field_validator("payu_merchant_salt")
-    @classmethod
-    def require_salt(cls, value: SecretStr | None) -> SecretStr | None:
-        if value is not None and not re.fullmatch(r"[\x21-\x7e]{8,128}", value.get_secret_value()):
-            raise ValueError("PAYU_MERCHANT_SALT must be the salt copied from PayU")
-        return value
+    @property
+    def razorpay_configured(self) -> bool:
+        return all(
+            (
+                self.razorpay_key_id,
+                self.razorpay_key_secret,
+                self.razorpay_webhook_secret,
+                self.razorpay_plan_id,
+                self.razorpay_account_id,
+            )
+        )
 
     @model_validator(mode="after")
     def require_billing(self) -> Settings:
-        if not self.billing_enabled:
-            return self
-        if not self.payu_merchant_key or not self.payu_merchant_salt or not self.api_public_url:
-            raise ValueError("Billing requires PayU credentials and API_PUBLIC_URL")
-        if not self.web_app_url or not self.token_encryption_key:
-            raise ValueError("Billing requires WEB_APP_URL and TOKEN_ENCRYPTION_KEY")
-        url = self.api_public_url
-        if url.username or url.password or url.query or url.fragment or url.path not in {None, "/"}:
-            raise ValueError("API_PUBLIC_URL must be an origin without a path")
-        # PayU accepts at most 50 characters for surl, furl and curl.
-        if len(self.payu_return_url) > 50:
-            raise ValueError("API_PUBLIC_URL is too long for PayU's return URL")
-        if self.environment == "production" and (
-            self.payu_environment != "production"
-            or url.scheme != "https"
-            or self.billing_launch_date is None
+        mode = "live" if self.environment == "production" else "test"
+        if self.razorpay_key_id and (
+            self.razorpay_mode != mode or not self.razorpay_key_id.startswith(f"rzp_{mode}_")
         ):
-            raise ValueError(
-                "Production billing requires live PayU, an HTTPS API_PUBLIC_URL and a launch date"
-            )
+            raise ValueError("Razorpay keys must match the deployment mode")
+        if self.billing_checkout_enabled and not self.billing_enabled:
+            raise ValueError("Opening checkout requires billing to be enabled")
+        if self.billing_enabled and not (
+            self.razorpay_configured and self.web_app_url and self.token_encryption_key
+        ):
+            raise ValueError("Billing requires complete Razorpay and FinBoy web settings")
+        if (
+            self.billing_enabled
+            and self.environment == "production"
+            and not self.billing_launch_date
+        ):
+            raise ValueError("Production billing requires an IST launch date")
         return self
 
     @model_validator(mode="after")
@@ -371,10 +371,6 @@ class Settings(BaseSettings):
     def feedback_prefix(self) -> str:
         """Feedback screenshots sit in their own folder of the same private R2 bucket."""
         return "finboy-feedback/" if self.environment == "production" else "finboy-feedback-dev/"
-
-    @property
-    def payu_return_url(self) -> str:
-        return str(self.api_public_url).rstrip("/") + "/api/v1/payu/return"
 
     @field_validator("database_url")
     @classmethod

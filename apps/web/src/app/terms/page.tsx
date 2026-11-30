@@ -78,14 +78,11 @@ export default function TermsPage() {
           when your trial or your current paid month ends.
         </li>
         <li>
-          Payments are handled by PayU, our payment partner. FinBoy never sees or keeps your card,
+          Payments are handled by Razorpay, our payment partner. FinBoy never sees or keeps your card,
           UPI or bank details.
         </li>
         <li>
-          Where PayU offers it, you may turn on AutoPay (UPI AutoPay or card auto-renew) to renew
-          each month. You&apos;ll be told before each renewal charge, and you can turn AutoPay off
-          at any time from Plan, your UPI app or your bank. If a renewal fails, Premium continues
-          for 3 days while FinBoy tries again; then you move to Free.
+          Monthly renewal requires UPI AutoPay or an eligible card. You can turn AutoPay off at any time from Plan, your UPI app or your bank. If a scheduled debit fails, Premium continues for up to three days while Razorpay retries.
         </li>
         <li>
           We&apos;ll tell you at least 30 days before a price change, and a new price never applies

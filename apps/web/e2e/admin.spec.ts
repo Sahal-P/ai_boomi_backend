@@ -66,7 +66,7 @@ test("the overview shows counts, never a household's records", async ({ page }) 
   await page.goto("/admin");
   await expect(page.getByRole("heading", { level: 1, name: "Overview" })).toBeVisible();
   await expect(page.getByText("Self-serve households")).toBeVisible();
-  await expect(page.getByText("₹299", { exact: true })).toBeVisible();
+  await expect(page.getByText("₹99", { exact: true })).toBeVisible();
   await expect(page.getByRole("table", { name: "Households by kind" })).toContainText("Village pilot");
   await expect(page.getByRole("region", { name: "Sign-ups" })).toContainText("84");
 });
@@ -218,9 +218,9 @@ test("re-check a payment FinBoy hasn't heard back about", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1, name: "Payments" })).toBeVisible();
   await expect(page.getByText("FBSYNTH0001", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Asha Menon" }).first()).toBeVisible();
-  await page.getByRole("button", { name: "Re-check with PayU" }).click();
-  await expect(page.getByText("PayU says FBSYNTH0001 is paid.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Re-check with PayU" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Re-check with Razorpay" }).click();
+  await expect(page.getByText("Razorpay says FBSYNTH0001 is paid.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Re-check with Razorpay" })).toHaveCount(0);
 });
 
 test("tidy stale sign-ups, and read the system settings", async ({ page }) => {

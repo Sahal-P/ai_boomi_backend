@@ -626,60 +626,32 @@ households). Migration `0012` is additive; its downgrade refuses while statement
 **Acceptance:** a household imports its own statement on the web and on WhatsApp, recorded
 separately from these checks.
 
-## Subscription release procedure
+## Razorpay subscription release
 
-`feat/finboy-subscriptions` ([contract](subscription-round/contract.md)) adds FinBoy Premium
-(₹299 a month through PayU) and migration `0013_billing`. With `BILLING_ENABLED` unset,
-production behaves as before: the session reports `plan: null`, every household keeps every
-feature and no billing screen shows. Two things change regardless: the public pages `/pricing`,
-`/refund-policy` and `/contact` appear (PayU's website check needs them live), and Terms and the
-Privacy Policy describe Premium.
+FinBoy Premium renews through Razorpay at ₹99/month. The [current billing contract](subscription-round/razorpay.md)
+covers checkout, trial scheduling, receipts and cancellation.
 
-**Before release (the human):**
-1. Set the verified business name, address, phone and grievance officer in
-   `apps/web/src/lib/business.ts` (each is `null` until then, and the Contact, Terms and Privacy
-   pages leave out whatever is unset rather than show a placeholder), release the web, then
-   finish PayU's activation and website verification for `https://finboy.io`.
-2. PayU dashboard → Developers → Webhooks → Payments: **Successful** and **Failed** →
-   `https://finboy.io/api/v1/payu/webhook`.
-3. Ask the PayU account manager to whitelist `finboy.io`, and (for AutoPay) to enable
-   Subscriptions and Pay and Subscribe for UPI and cards, with the mandate-cancellation webhook at
-   `https://finboy.io/api/v1/payu/mandate`.
-
-**Release.** Backend first (validated backup, `alembic upgrade head` for `0013`, drift check),
-then the web. Add to `/etc/finboy/production.env` only — never to the web build:
-
-```
-BILLING_LAUNCH_DATE=<release day, YYYY-MM-DD>
-PAYU_ENVIRONMENT=production
-PAYU_MERCHANT_KEY=<live key>
-PAYU_MERCHANT_SALT=<live salt>
-API_PUBLIC_URL=https://finboy.io
-BILLING_ENABLED=true
-```
-
-Startup refuses a production billing configuration without the live key and salt,
-`PAYU_ENVIRONMENT=production`, an HTTPS `API_PUBLIC_URL`, `BILLING_LAUNCH_DATE`, `WEB_APP_URL` and
-`TOKEN_ENCRYPTION_KEY`. Restart `finboy.service` only, then install and enable
-`deploy/finboy-billing.service` and `.timer` (every 15 minutes; it reconciles payments and runs
-AutoPay renewals). `python -m finboy.services.billing.cli status <household>` prints one plan;
-nothing it prints holds contact details.
-
-**Check:**
-- health 200, finance routes 401 without a session, migration head `0013_billing`, no drift;
-- a self-serve household's session shows `plan.state` `trial` with the launch-day trial end; the
-  owner's and pilot households show `included`;
-- `/plan` and the upgrade sheet open, and **Pay ₹299** reaches `secure.payu.in` (stop there unless
-  the human makes a real payment);
-- after the first real payment: PayU's webhook log shows 200 from `/api/v1/payu/webhook`, and the
-  household's history shows the payment as Paid.
-
-**AutoPay:** only once PayU confirms Subscriptions, add `PAYU_AUTOPAY_ENABLED=true` and restart.
-
-**Rollback:** set `BILLING_ENABLED=false` and restart, and stop the timer. Every household gets
-every feature again; paid-through dates and payments are kept and count again when billing
-returns. Migration `0013` is additive; its downgrade refuses while payments exist. Refunds are
-made from PayU's dashboard; `billing.cli grant <household> --days N` adds Premium time by hand.
+1. Confirm both main refs, API and web revisions, and a private database backup. Check for
+   unresolved legacy payments or mandates before switching off their provider. Deploy the matched
+   backend and web release with billing off, applying migration `0025_razorpay` and verifying
+   schema drift using the normal Voxpay release procedures.
+2. Set `RAZORPAY_MODE=live`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`,
+   `RAZORPAY_PLAN_ID=plan_U5t3x6nyTUx2q0`, `RAZORPAY_ACCOUNT_ID`, and a distinct
+   `RAZORPAY_WEBHOOK_SECRET` in the private backend environment. Remove obsolete PayU settings
+   and FinBoy-only PayU webhook destinations. Keep payment secrets out of the web build.
+3. Run `python -m finboy.services.billing.cli check-provider` to verify ₹99 INR monthly
+   pricing. Confirm the checkout displays UPI AutoPay and eligible cards and the customer
+   pays ₹99. In Razorpay Subscriptions settings, leave UPI and cards enabled and turn off eMandate.
+   In Live Webhooks, add `https://finboy.io/api/v1/razorpay/webhook` with the dedicated secret
+   and the ten subscription events listed in the contract. Verify unsigned requests fail and
+   ordinary finance endpoints still require a session.
+4. Start the reconciler with `finboy-billing.timer`. Set `BILLING_LAUNCH_DATE` to the
+   actual IST launch date, `BILLING_ENABLED=true` and `BILLING_CHECKOUT_ENABLED=true`.
+   Restart only FinBoy's API process. Verify the branded live checkout, signed deliveries, and
+   the first actual ₹99 capture separately from Test-mode results.
+5. To pause enrollment, set `BILLING_CHECKOUT_ENABLED=false`. Keep Razorpay credentials, the
+   webhook and reconciler available so existing mandates can settle and be cancelled. After any
+   Razorpay mandates exist, use a compatible Razorpay release for rollback.
 
 ## Admin release procedure
 

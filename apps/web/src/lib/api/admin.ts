@@ -5,7 +5,7 @@ import { ApiError, apiFetch, failure, jsonBody, query, requestJson } from "./htt
 // schemas mirror its response models: who each household is (name, phone number and email, since
 // docs/names-search-round/contract.md) and its activity, never its records, memories or hashes.
 // The one exception is the messages page (docs/conversation-round/contract.md): what a household
-// that agreed and FinBoy said, with its voice notes and photos. FinBoy's own ₹299 payments are the
+// that agreed and FinBoy said, with its voice notes and photos. FinBoy's own ₹99 payments are the
 // only money.
 
 const ADMIN = "/api/v1/admin";
@@ -69,7 +69,7 @@ const paymentSchema = z.object({
   kind: z.enum(["checkout", "renewal"]),
   mode: z.string().max(12).nullable(),
   txnid: z.string().max(64),
-  payu_id: z.string().max(64).nullable(),
+  provider_reference: z.string().max(64).nullable(),
   error_code: z.string().max(64).nullable(),
   covers_to: instant.nullable(),
 });
@@ -103,7 +103,7 @@ const householdDetailSchema = householdRowSchema.extend({
   last_record_at: instant.nullable(),
   // The full email from the household's next Google sign-in on; until then "s***@***.com".
   google_email: z.string().max(254).nullable(),
-  // What the household typed for PayU receipts.
+  // What the household typed for Razorpay receipts.
   payer_email: z.string().max(254).nullable(),
   payer_phone: phone,
   plan_detail: z.object({
@@ -334,7 +334,7 @@ const systemSchema = z.object({
   limits: z.record(z.string().max(64), z.number().int()),
   // window_only: the advisor's coach before Meta approves its template (advisor phase 3).
   providers: z.record(z.string().max(64), z.enum(["configured", "missing", "disabled", "off", "window_only"])),
-  payu_environment: z.string().max(32),
+  razorpay_mode: z.string().max(32),
   active_imports: count.nullable(),
   open_payments: count.nullable(),
 });

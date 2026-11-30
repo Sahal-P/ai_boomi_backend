@@ -51,7 +51,7 @@ export function PlansSection() {
         </div>
         <p className="mt-6 max-w-2xl text-sm leading-relaxed text-ink-soft">
           When your {TRIAL_DAYS} days end you move to Free unless you choose Premium, and nothing you
-          recorded is locked away. Premium is paid on PayU’s secure page by UPI, card or net banking,
+          recorded is locked away. Premium renews monthly through Razorpay UPI AutoPay or an eligible card,
           with no fees added.{" "}
           <Link href="/pricing" className="font-semibold text-ink underline underline-offset-4">
             Pricing, renewals and refunds

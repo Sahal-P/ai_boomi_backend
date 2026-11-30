@@ -64,12 +64,12 @@ function PaymentItem({
       </p>
       <p className="mt-1 font-mono text-[11px] break-all text-ink-soft">
         {payment.txnid}
-        {payment.payu_id ? ` · PayU ${payment.payu_id}` : ""}
+        {payment.provider_reference ? ` · Reference ${payment.provider_reference}` : ""}
         {payment.error_code ? ` · ${payment.error_code}` : ""}
       </p>
       {onCheck && (
         <Button size="sm" variant="outline" className="mt-2" disabled={busy || locked} onClick={onCheck}>
-          {busy ? "Asking PayU…" : "Re-check with PayU"}
+          {busy ? "Asking Razorpay…" : "Re-check with Razorpay"}
         </Button>
       )}
     </li>
@@ -93,14 +93,14 @@ export function PaymentsScreen() {
     const result = await check.run(payment.id, "The payment wasn't re-checked", () => reconcilePayment(payment.id));
     if (!result || !page) return;
     payments.replace({ ...page, items: page.items.map((item) => (item.id === result.id ? result : item)) });
-    setAnnouncement(`PayU says ${payment.txnid} is ${paymentStatusLabels[result.status].toLowerCase()}.`);
+    setAnnouncement(`Razorpay says ${payment.txnid} is ${paymentStatusLabels[result.status].toLowerCase()}.`);
   }
 
   return (
     <div className="space-y-5">
       <PageHeader
         title="Payments"
-        description="FinBoy's own ₹299 sales: when, how and whether they went through. Card numbers, UPI IDs and bank references are never kept."
+        description="FinBoy's own ₹99 sales: when, how and whether they went through. Card numbers, UPI IDs and bank references are never kept."
         actions={<RefreshButton resource={payments} />}
       />
       <div className="max-w-xs">

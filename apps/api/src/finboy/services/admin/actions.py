@@ -6,7 +6,7 @@ pilot eraser) get the entry added first, so it lands in their commit.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import Engine, func, select
@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from finboy.core.config import Settings
 from finboy.core.errors import AccessError
-from finboy.db.models.billing import BillingPayment
+from finboy.db.models.billing import BillingPayment, RazorpayEnrollment
 from finboy.db.models.core import User
 from finboy.services.accounts import erasure
 from finboy.services.accounts import households as accounts
@@ -30,7 +30,7 @@ from finboy.services.admin.households import (
     status_of,
 )
 from finboy.services.admin.views import Action, Kind, PaymentPage, PaymentRow
-from finboy.services.billing import checkout, links, mandates, payu, renewals
+from finboy.services.billing import checkout, links, mandates, razorpay, renewals
 from finboy.services.mail.security import MailError
 from finboy.services.pilot.households import PilotError
 
@@ -89,7 +89,7 @@ def sign_out(session: Session, settings: Settings, actor: Actor, user_id: UUID, 
 
 def suspend(session: Session, settings: Settings, actor: Actor, user_id: UUID, now: datetime):
     """No sign-in, WhatsApp replies, sends or charges until restored. AutoPay is turned off at
-    the bank (best effort, like erasure), so restoring never restarts charges silently."""
+    the bank before suspension, so restoring never restarts charges silently."""
     _require(session, settings, user_id, "suspend", now)
     mandates.revoke_before_erasure(session, settings, user_id)
     user = _lock(session, user_id)
@@ -191,17 +191,26 @@ def payments(session: Session, *, status: str | None, offset: int) -> PaymentPag
 
 
 def reconcile(session: Session, settings: Settings, actor: Actor, payment_id: UUID) -> PaymentRow:
-    """Ask PayU about one payment FinBoy has not heard the outcome of."""
+    """Reconcile this household's current Razorpay subscription."""
     payment = session.get(BillingPayment, payment_id)
     if payment is None:
         raise AccessError("not_found")
-    if not settings.billing_enabled:
+    session.get(User, payment.user_id, with_for_update=True)
+    enrollment = checkout.open_enrollment(session, payment.user_id)
+    if enrollment is None and payment.razorpay_invoice_id:
+        enrollment = session.scalar(
+            select(RazorpayEnrollment)
+            .where(RazorpayEnrollment.user_id == payment.user_id)
+            .order_by(RazorpayEnrollment.expires_at.desc())
+            .limit(1)
+        )
+    if enrollment is None or not settings.razorpay_configured:
         raise AccessError("billing_unavailable")
     _record(session, actor, "payment_reconciled", payment.user_id, payment=str(payment.id))
     try:
-        with payu.PayUClient(settings) as client:
-            checkout.reconcile(session, settings, client, [payment.txnid])
-    except payu.PayUUnavailable:
+        with razorpay.Client(settings) as client:
+            checkout.reconcile(session, client, enrollment, datetime.now(UTC), settings=settings)
+    except razorpay.Unavailable:
         session.rollback()
         raise AccessError("billing_unavailable") from None
     session.commit()

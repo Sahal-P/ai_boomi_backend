@@ -18,6 +18,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy import text as sql
@@ -57,7 +58,8 @@ class Subscription(Base):
         CheckConstraint("renewal IN ('manual','autopay','off')", name="renewal"),
         CheckConstraint("mandate_kind IN ('upi','card')", name="mandate_kind"),
         CheckConstraint(
-            "renewal <> 'autopay' OR (mandate_payuid IS NOT NULL AND mandate_kind IS NOT NULL)",
+            "renewal <> 'autopay' OR razorpay_subscription_id IS NOT NULL "
+            "OR (mandate_payuid IS NOT NULL AND mandate_kind IS NOT NULL)",
             name="mandate",
         ),
         CheckConstraint("mandate_seq >= 0", name="mandate_seq"),
@@ -68,7 +70,8 @@ class Subscription(Base):
     )
     paid_through: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     renewal: Mapped[str] = mapped_column(Text, server_default="manual")
-    # PayU's ID for an AutoPay mandate: the mihpayid of the payment that registered it.
+    razorpay_subscription_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    # Historical PayU ID for an AutoPay mandate: the mihpayid of the payment that registered it.
     mandate_payuid: Mapped[str | None] = mapped_column(Text, unique=True)
     mandate_kind: Mapped[str | None] = mapped_column(Text)
     # UPI AutoPay numbers each execution; the registering payment is 1.
@@ -113,6 +116,8 @@ class BillingPayment(Base):
     autopay_offered: Mapped[bool] = mapped_column(Boolean, server_default=sql("false"))
     mandate_registered: Mapped[bool] = mapped_column(Boolean, server_default=sql("false"))
     # PayU's payment ID, the mode's category code (UPI, CC, DC, NB…) and its error code only.
+    razorpay_invoice_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    razorpay_payment_id: Mapped[str | None] = mapped_column(Text, unique=True)
     payu_id: Mapped[str | None] = mapped_column(Text)
     mode: Mapped[str | None] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
@@ -128,3 +133,50 @@ class BillingPayment(Base):
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+OPEN_ENROLLMENT = "status NOT IN ('cancelled','completed','expired')"
+
+
+class RazorpayEnrollment(Base):
+    __tablename__ = "razorpay_enrollments"
+    __table_args__ = (
+        Index(
+            "ix_razorpay_enrollments_one_open",
+            "user_id",
+            unique=True,
+            postgresql_where=sql(OPEN_ENROLLMENT),
+        ),
+        Index("ix_razorpay_enrollments_next_check_at", "next_check_at"),
+        UniqueConstraint("subscription_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    subscription_id: Mapped[str] = mapped_column(Text)
+    plan_id: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text)
+    started_via: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    first_charge_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_invoices: Mapped[int] = mapped_column(Integer, server_default=sql("0"))
+
+
+class RazorpayEvent(Base):
+    """A durable delivery marker. The signed payload and signature are discarded."""
+
+    __tablename__ = "razorpay_events"
+    __table_args__ = (
+        Index(
+            "ix_razorpay_events_pending",
+            "enrollment_id",
+            postgresql_where=sql("processed_at IS NULL"),
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    enrollment_id: Mapped[UUID] = mapped_column(
+        ForeignKey("razorpay_enrollments.id", ondelete="CASCADE")
+    )
+    processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

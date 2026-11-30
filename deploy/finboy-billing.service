@@ -1,5 +1,5 @@
 [Unit]
-Description=FinBoy Premium: reconcile PayU payments and renew AutoPay plans
+Description=FinBoy Premium: reconcile Razorpay subscriptions
 After=network-online.target postgresql.service
 Wants=network-online.target
 

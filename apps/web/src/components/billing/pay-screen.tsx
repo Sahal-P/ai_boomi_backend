@@ -3,18 +3,17 @@
 import { Camera, FileText, LoaderCircle, Lock, MessageCircle, MessageCircleQuestion, Mic } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
-import { ContactFields } from "@/components/billing/contact-fields";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { PaymentResult } from "@/components/billing/payment-result";
 import { Brand } from "@/components/brand";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
-import { type ContactInput, getPayLink, type PayLink, startLinkCheckout } from "@/lib/api/billing";
+import { confirmCheckout, getPayLink, type PayLink, startLinkCheckout } from "@/lib/api/billing";
 import { isAbort } from "@/lib/api/http";
 import { describeProblem, hasCode, type Problem } from "@/lib/messages";
 import { PAY_WORDS, payDate, type PayLanguage } from "@/lib/pay-copy";
 import { premiumUntil, rupees } from "@/lib/plan";
-import { preconnectPayU, submitToPayU } from "@/lib/payu";
+import { loadRazorpay, openRazorpay } from "@/lib/razorpay";
 
 const ICONS = [Mic, MessageCircleQuestion, Camera, FileText] as const;
 const LANGUAGES: readonly PayLanguage[] = ["en", "hi", "ml"];
@@ -55,7 +54,7 @@ function onHashChange(changed: () => void) {
 
 /**
  * The page a WhatsApp pay link opens: no sign-in, in the chat's language, showing only the price,
- * the trial date and what PayU needs — then straight to PayU, and back here with the result.
+ * the trial date and the result after Razorpay Checkout.
  */
 export function PayScreen() {
   const payment = useSearchParams().get("payment");
@@ -66,11 +65,9 @@ export function PayScreen() {
 }
 
 function PayPage({ token, payment }: { token: string | null | undefined; payment: string | null }) {
-  const ids = useId();
   const router = useRouter();
   const [link, setLink] = useState<PayLink | null>(null);
   const [refused, setRefused] = useState(false);
-  const [contact, setContact] = useState<ContactInput>({});
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
@@ -84,7 +81,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     getPayLink(token, controller.signal).then(
       (view) => {
         setLink(view);
-        if (view.plan.can_pay) preconnectPayU(view.plan.checkout_origin);
       },
       (error: unknown) => {
         if (isAbort(error)) return;
@@ -100,10 +96,19 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     setBusy(true);
     setProblem(null);
     try {
-      submitToPayU(await startLinkCheckout(token, contact));
+      await loadRazorpay();
+      const checkout = await startLinkCheckout(token);
+      const authorization = await openRazorpay(checkout);
+      if (!authorization) return;
+      try {
+        await confirmCheckout(authorization, token);
+      } finally {
+        router.replace(`/pay?payment=${checkout.checkout_id}`);
+      }
     } catch (error) {
-      setBusy(false);
       setProblem(describeProblem(error, words.failedTitle));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -193,14 +198,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                       : words.next(payDate(until, language))}
                   </p>
                 )}
-                <ContactFields
-                  id={ids}
-                  contact={plan.contact}
-                  value={contact}
-                  onChange={setContact}
-                  labels={{ email: words.email, phone: words.phone }}
-                  disabled={busy}
-                />
                 {problem && <ProblemNotice problem={problem} />}
                 <Button type="submit" size="lg" className="w-full" disabled={busy}>
                   {busy ? (
@@ -214,7 +211,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-sunflower-ink">
                   <Lock className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                   <span>
-                    {words.secure} {plan.autopay_available && words.autopay}{" "}
+                    {words.secure} {words.autopay}{" "}
                     <Link href="/terms" className="underline underline-offset-2">
                       {words.terms}
                     </Link>{" "}
@@ -228,7 +225,9 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
             ) : (
               <div className="space-y-3">
                 <p className="rounded-2xl bg-white/55 p-4 text-base">
-                  {until ? words.allSet(payDate(until, language)) : words.allSet("—")}
+                  {plan.autopay_status === "authenticated" && plan.next_charge_on
+                    ? words.result.scheduledFor(payDate(`${plan.next_charge_on}T12:00:00+05:30`, language))
+                    : until ? words.allSet(payDate(until, language)) : words.unavailable}
                 </p>
                 {backToChat && (
                   <Button asChild>

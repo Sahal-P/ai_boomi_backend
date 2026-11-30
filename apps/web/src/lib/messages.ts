@@ -61,8 +61,7 @@ const byCode: Record<string, string> = {
   // Subscription round (docs/subscription-round/contract.md).
   premium_required: "This is part of FinBoy Premium. Nothing changed.",
   already_paid: "Your plan is already paid ahead or renews by itself, so nothing was charged.",
-  contact_required: "Add an email and phone number for your receipt.",
-  invalid_contact: "Check the email and phone number. PayU accepts letters, numbers, dots, - and _ in an email.",
+  invalid_contact: "Check the email and phone number.",
   link_expired: "This payment link has expired. Send any message to FinBoy on WhatsApp for a new one.",
   billing_unavailable: "Payments aren't available right now. Nothing was charged. Try again in a minute.",
   // Names and search round (docs/names-search-round/contract.md).

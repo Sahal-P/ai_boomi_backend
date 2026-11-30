@@ -33,7 +33,7 @@ class JsonFormatter(logging.Formatter):
             "memory_changes",
             # Advisor edits: how many record changes were proposed, applied or put back.
             "record_changes",
-            # Billing: FinBoy's own payment ID and PayU's short outcome code, never its message.
+            # Billing operational fields. Provider bodies and messages are excluded.
             "payment_id",
             "code",
             # WhatsApp webhook: the path of a field FinBoy couldn't read, never its value.

@@ -51,32 +51,32 @@ PUBLIC = {
     # A short-lived, single-use capability issued only by authenticated authorization.
     "/api/v1/connections/gmail/handoff",
     # Billing (docs/subscription-round/contract.md): an unguessable payment ID, a pay-link
-    # capability token, and PayU's own signed results.
+    # capability token, and Razorpay's signed webhooks.
     "/api/v1/billing/receipt",
     "/api/v1/billing/link",
     "/api/v1/billing/link/checkout",
-    "/api/v1/payu/return",
-    "/api/v1/payu/webhook",
-    "/api/v1/payu/mandate",
+    "/api/v1/billing/link/checkout/confirm",
+    "/api/v1/razorpay/webhook",
 }
-# Posted by Meta or PayU rather than the web app; their own signatures replace the Origin check.
+# Posted by Meta or Razorpay rather than the web app; their own signatures replace the Origin check.
 ORIGIN_EXEMPT = {
     "/api/v1/whatsapp/webhook",
-    "/api/v1/payu/return",
-    "/api/v1/payu/webhook",
-    "/api/v1/payu/mandate",
+    "/api/v1/razorpay/webhook",
 }
 # The admin panel (docs/admin-round/contract.md) has its own server-side session, checked by the
 # `AdminUser` dependency on every route; the household cookie is not required there.
 ADMIN_PREFIX = "/api/v1/admin/"
 ADMIN_BODY_LIMIT = 8192
-# Small JSON bodies only; an ID token is about 1-2 KB. PayU's posts are capped while being read.
+# Small JSON bodies only; an ID token is about 1-2 KB. Razorpay posts are capped while being read.
 # Feedback carries at most one screenshot, about 2 MB as base64 (docs/feedback-round/contract.md).
 BODY_LIMITS = {
     "/api/v1/auth/login": 4096,
     "/api/v1/auth/google": 8192,
     "/api/v1/billing/link": 2048,
     "/api/v1/billing/link/checkout": 2048,
+    "/api/v1/billing/link/checkout/confirm": 2048,
+    "/api/v1/billing/checkout": 1024,
+    "/api/v1/billing/checkout/confirm": 1024,
     "/api/v1/billing/receipt": 1024,
     "/api/v1/feedback": 2_200_000,
     "/api/v1/visits": 2048,

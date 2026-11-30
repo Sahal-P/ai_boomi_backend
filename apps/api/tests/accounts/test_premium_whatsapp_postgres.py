@@ -28,9 +28,6 @@ def billing(settings):
             "billing_launch_date": None,
             "web_app_url": "http://127.0.0.1:3071",
             "cors_origins": [*settings.cors_origins, "http://127.0.0.1:3071"],
-            "payu_merchant_key": "tEsTkY",
-            "payu_merchant_salt": "s4ltForTestsOnly0123456789abcdef",
-            "api_public_url": "http://127.0.0.1:8071",
         }
     )
 
