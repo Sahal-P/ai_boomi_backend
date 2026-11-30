@@ -41,6 +41,11 @@ class Meta:
         self.log.append({"to": recipient, "text": text, "media_id": media_id})
         return "wamid.out." + uuid4().hex
 
+    def send_url_button(self, recipient: str, *, text: str, label: str, url: str) -> str:
+        self._check(recipient)
+        self.log.append({"to": recipient, "text": text, "url_button": (label, url)})
+        return "wamid.out." + uuid4().hex
+
     def send_buttons(self, recipient: str, *, text: str, buttons) -> str:
         self._check(recipient)
         self.log.append({"to": recipient, "text": text, "buttons": list(buttons)})

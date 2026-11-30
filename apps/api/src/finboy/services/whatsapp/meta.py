@@ -233,6 +233,24 @@ class MetaClient:
             )
         return self._send(recipient, {"type": "audio", "audio": {"id": media_id}})
 
+    def send_url_button(self, recipient: str, *, text: str, label: str, url: str) -> str:
+        if not 1 <= len(text) <= 1024 or not 1 <= len(label) <= 20 or len(url) > 2000:
+            raise MetaUnavailable
+        return self._send(
+            recipient,
+            {
+                "type": "interactive",
+                "interactive": {
+                    "type": "cta_url",
+                    "body": {"text": text},
+                    "action": {
+                        "name": "cta_url",
+                        "parameters": {"display_text": label, "url": url},
+                    },
+                },
+            },
+        )
+
     def send_buttons(self, recipient: str, *, text: str, buttons: list[tuple[str, str]]) -> str:
         """Reply buttons only: at most 3 with titles of 20 characters or fewer and our own IDs."""
         if not 1 <= len(text) <= 1024 or not 1 <= len(buttons) <= 3:

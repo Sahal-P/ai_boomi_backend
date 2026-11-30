@@ -690,3 +690,11 @@ This builds on "Missing amounts" above (`docs/diary-accuracy/contract.md`).
   - The others are processed, and Meta gets 200.
   - Events for another WhatsApp account or phone number are skipped the same way.
   - A body that isn't JSON or isn't a WhatsApp event still gets 400, and a bad signature 403.
+
+## Set up Premium from WhatsApp
+
+Eligible households see a short hint after their first saved entry. Sending `Premium` or
+`AutoPay` opens the household's Razorpay checkout from a WhatsApp URL button, with the first
+debit date shown before authorization. The checkout's return link prefills `Premium` so the
+customer can ask the chat to check the mandate status. This uses the customer-initiated
+conversation window. The app reads billing state from FinBoy's Razorpay reconciliation.

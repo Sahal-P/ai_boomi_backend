@@ -286,7 +286,7 @@ test.describe("a WhatsApp pay link", () => {
     await page.goto(`/pay?payment=${payment}`);
     await expect(page.getByRole("link", { name: "WhatsApp पर वापस जाएँ" }).first()).toHaveAttribute(
       "href",
-      "https://wa.me/919000000099",
+      "https://wa.me/919000000099?text=Premium",
     );
   });
 });

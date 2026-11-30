@@ -597,3 +597,17 @@ def changes_applied(count: int, remembered: bool) -> str:
 
 def changes_applied_speech(count: int) -> str:
     return f"हो गया। {count} बदलाव किए।"
+
+
+AUTOPAY_HINT = "AutoPay शुरू करने के लिए कभी भी Premium लिखें।"
+AUTOPAY_INCLUDED = "आपके परिवार के लिए Premium शामिल है।"
+AUTOPAY_BUTTON = "AutoPay चालू करें"
+AUTOPAY_OFFER = (
+    "FinBoy Premium ₹99 प्रति माह है। पहला भुगतान {date} को है। पुष्टि के लिए "
+    "Razorpay ₹5 ले सकता है, जो वापस होंगे।"
+)
+AUTOPAY_TODAY = "FinBoy Premium ₹99 प्रति माह है। AutoPay मंज़ूर करने पर पहला ₹99 भुगतान आज होगा।"
+AUTOPAY_SET = "AutoPay चालू है। अगला ₹99 भुगतान {date} को होगा।"
+AUTOPAY_ON = "AutoPay चालू है। Razorpay से पुष्टि मिलने पर आपका प्लान अपडेट होगा।"
+AUTOPAY_ATTENTION = "AutoPay की स्थिति देखने के लिए FinBoy में Plan खोलें।"
+AUTOPAY_UNAVAILABLE = "अभी नया AutoPay चालू नहीं हो सकता।"

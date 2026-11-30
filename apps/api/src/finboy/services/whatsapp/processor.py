@@ -68,6 +68,7 @@ def send_reply(
     media_id: str | None = None,
     buttons: list[tuple[str, str]] | None = None,
     listing: Listing | None = None,
+    url_button: tuple[str, str] | None = None,
     allow_disabled: bool = False,
     reminder: bool = False,
     spoken: str | None = None,
@@ -95,7 +96,13 @@ def send_reply(
     if question.provider_at < datetime.now(UTC) - timedelta(hours=24):
         session.rollback()
         return False
-    kind = "audio" if media_id is not None else "interactive" if buttons or listing else "text"
+    kind = (
+        "audio"
+        if media_id is not None
+        else "interactive"
+        if buttons or listing or url_button
+        else "text"
+    )
     if reminder:
         kind = "reminder"  # a pilot due card after the reply, still once per inbound message
     delivery_id = session.scalar(
@@ -129,6 +136,11 @@ def send_reply(
                 button=listing.button,
                 section=listing.section,
                 rows=listing.rows,
+            )
+        elif url_button is not None:
+            label, url = url_button
+            delivery.outbound_message_id = client.send_url_button(
+                question.sender, text=text or "", label=label, url=url
             )
         elif buttons:
             delivery.outbound_message_id = client.send_buttons(

@@ -299,7 +299,10 @@ def handle(conversation: Conversation) -> str | None:
     if conversation.binding.consented_at is not None:
         _offer_waiting_due(conversation)
         _remind(conversation)
-        premium.nudge(conversation)
+        if conversation.question.kind != "text" or not premium.is_command(
+            conversation.question.text
+        ):
+            premium.nudge(conversation)
     return error
 
 
@@ -323,6 +326,10 @@ def _handle(conversation: Conversation) -> str | None:
         conversation.session.rollback()
         sent = conversation.send(conversation.words.VOICE_UNCLEAR)
         return conversation.done(sent, "invalid_audio")
+    if question.kind == "text" and premium.is_command(text):
+        if waiting is not None:
+            missing_amount.hold(binding.id, waiting)
+        return premium.show(conversation)
     if waiting is not None:
         finished, error = _finish_waiting(conversation, waiting, text)
         if finished:
@@ -796,9 +803,13 @@ def _first_saved(conversation: Conversation, *, cards: int, saved: int, length: 
         .select_from(Transaction)
         .where(Transaction.user_id == user_id, Transaction.status == "confirmed")
     )
+    if confirmed != saved:
+        return ""
     line = "\n\n" + conversation.words.FIRST_SAVED
+    if premium.can_offer(conversation) and premium.can_start(conversation):
+        line += "\n" + conversation.words.AUTOPAY_HINT
     # A card with buttons holds at most 1,024 characters.
-    return line if confirmed == saved and length + len(line) <= 1024 else ""
+    return line if length + len(line) <= 1024 else ""
 
 
 def _remove(conversation: Conversation, prompt: WhatsAppPrompt, _choice: str) -> str | None:

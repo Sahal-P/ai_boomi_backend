@@ -114,7 +114,9 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
 
   const plan = link?.plan ?? null;
   const until = plan ? premiumUntil(plan) : null;
-  const backToChat = link?.whatsapp_number ? `https://wa.me/${link.whatsapp_number}` : null;
+  const backToChat = link?.whatsapp_number
+    ? `https://wa.me/${link.whatsapp_number}${payment ? "?text=Premium" : ""}`
+    : null;
 
   return (
     <main className="moment moment-page min-h-dvh" lang={language}>

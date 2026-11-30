@@ -641,3 +641,19 @@ def changes_applied(count: int, remembered: bool) -> str:
 
 def changes_applied_speech(count: int) -> str:
     return f"Done. {count} {'change' if count == 1 else 'changes'} made."
+
+
+AUTOPAY_HINT = "Type Premium anytime to set up optional AutoPay."
+AUTOPAY_INCLUDED = "Premium is included for your household."
+AUTOPAY_BUTTON = "Set up AutoPay"
+AUTOPAY_OFFER = (
+    "FinBoy Premium is ₹99/month. Your first payment is on {date}. Razorpay may "
+    "take a refundable ₹5 to verify your payment method."
+)
+AUTOPAY_TODAY = (
+    "FinBoy Premium is ₹99/month. Your first ₹99 payment is due today when you approve AutoPay."
+)
+AUTOPAY_SET = "AutoPay is set up. Your next ₹99 payment is on {date}."
+AUTOPAY_ON = "AutoPay is set up. FinBoy will update your plan when Razorpay confirms the payment."
+AUTOPAY_ATTENTION = "AutoPay needs attention. Open Plan in FinBoy to check your subscription."
+AUTOPAY_UNAVAILABLE = "New AutoPay setups are temporarily unavailable."

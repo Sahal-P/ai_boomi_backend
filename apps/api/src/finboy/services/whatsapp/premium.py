@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from finboy.core.clock import IST
 from finboy.db.models.billing import BillingProfile
 from finboy.db.models.core import User
-from finboy.services.billing import links, plans
+from finboy.services.billing import checkout, links, plans
 
 if TYPE_CHECKING:
     from finboy.services.whatsapp.pilot import Conversation
@@ -37,6 +37,67 @@ def pay_link(conversation: Conversation) -> str:
     user_id = conversation.binding.user_id
     epoch = conversation.session.get(User, user_id).session_epoch  # type: ignore[union-attr]
     return links.link(conversation.settings, user_id, epoch, conversation.language)
+
+
+def is_command(text: str) -> bool:
+    return " ".join(text.split()).casefold() in {
+        "premium",
+        "autopay",
+        "autopay status",
+        "प्रीमियम",
+        "ऑटोपे",
+        "പ്രീമിയം",
+        "ഓട്ടോപേ",
+    }
+
+
+def can_offer(conversation: Conversation) -> bool:
+    settings = conversation.settings
+    return (
+        conversation.self_serve and settings.billing_enabled and settings.billing_checkout_enabled
+    )
+
+
+def can_start(conversation: Conversation) -> bool:
+    plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    return plan.can_pay(datetime.now(UTC))
+
+
+def show(conversation: Conversation) -> str | None:
+    session, settings = conversation.session, conversation.settings
+    words = conversation.words
+    user_id = conversation.binding.user_id
+    now = datetime.now(UTC)
+    plan = plans.plan_for(session, settings, user_id, now)
+    if not conversation.self_serve or plan.state == "included":
+        return conversation.done(conversation.send(words.AUTOPAY_INCLUDED))
+    enrollment = checkout.open_enrollment(session, user_id)
+    if enrollment and enrollment.status != "created":
+        if enrollment.status in {"pending", "halted", "paused"}:
+            return conversation.done(conversation.send(words.AUTOPAY_ATTENTION))
+        if plan.next_charge_on:
+            date = plan.next_charge_on.strftime("%d/%m/%Y")
+            return conversation.done(conversation.send(words.AUTOPAY_SET.format(date=date)))
+        return conversation.done(conversation.send(words.AUTOPAY_ON))
+    if not can_offer(conversation) or not plan.can_pay(now):
+        return conversation.done(conversation.send(words.AUTOPAY_UNAVAILABLE))
+    due = plan.starts_next(now)
+    text = (
+        words.AUTOPAY_OFFER.format(date=due.astimezone(IST).strftime("%d/%m/%Y"))
+        if due > now
+        else words.AUTOPAY_TODAY
+    )
+    conversation.binding.last_language = conversation.language
+    sent = conversation.reply(
+        session,
+        conversation.config,
+        conversation.client,
+        conversation.receipt,
+        conversation.question,
+        text=text,
+        url_button=(words.AUTOPAY_BUTTON, pay_link(conversation)),
+    )
+    return conversation.done(sent)
 
 
 def refuse(conversation: Conversation, reply: str) -> str | None:
