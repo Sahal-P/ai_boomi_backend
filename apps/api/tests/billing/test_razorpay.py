@@ -64,7 +64,10 @@ async def test_webhook_signatures_and_cors(monkeypatch, caplog):
         billing_settings(
             environment="production",
             razorpay_mode="live",
-            razorpay_key_id="rzp_live_fixture",
+            razorpay_key_id=None,
+            razorpay_key_secret=None,
+            billing_enabled=False,
+            billing_checkout_enabled=False,
             billing_launch_date="2026-11-30",
             web_app_url="https://finboy.example",
             cors_origins=["https://finboy.example"],

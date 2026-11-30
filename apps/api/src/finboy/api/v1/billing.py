@@ -267,7 +267,7 @@ class EventEnvelope(BaseModel):
 
 async def _signed_webhook(request: Request) -> tuple[str, EventSubscription] | None:
     settings = _settings(request)
-    if not settings.razorpay_configured or settings.razorpay_webhook_secret is None:
+    if not settings.razorpay_account_id or settings.razorpay_webhook_secret is None:
         raise HTTPException(503)
     body = bytearray()
     async for chunk in request.stream():
