@@ -140,6 +140,8 @@ UNCLEAR = (
 UNCLEAR_SPEECH = "I didn't understand. Say it like, paid the milkman five hundred."
 AMOUNT_MISSING = "How many rupees? Say or type just the amount, like: 500"
 AMOUNT_MISSING_SPEECH = "How many rupees? Just say the amount."
+AMOUNT_FOR = "What was {amount} for? Say or type it, like: tea"
+AMOUNT_FOR_SPEECH = "What was {amount} for? Just say it."
 DUE_DAY_MISSING = (
     'Which date is it due? Say it like: "Loan instalment 1200, every month on the 10th"'
 )

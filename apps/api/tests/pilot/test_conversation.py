@@ -292,17 +292,19 @@ def test_the_entry_waits_for_its_amount_only_until_the_next_message(household, m
     monkeypatch.setattr(pilot.capture, "record_voice", MagicMock(side_effect=AssertionError))
     reads("spent")
     assert household.say("दूधवाले को पैसे दिए") == "amount_unclear"
-    # Something else came first: the entry is forgotten and "500" alone is read as usual.
+    # Something else came first: the entry is forgotten, and "500" alone is a new bare amount,
+    # so FinBoy asks what it was for.
+    asked = hindi.AMOUNT_FOR.format(amount="₹500")
     reads("unclear")
     assert household.say("नमस्ते") is None
-    assert household.say("500") is None and household.texts()[-1] == hindi.UNCLEAR
+    assert household.say("500") is None and household.texts()[-1] == asked
     # Ten minutes later it is forgotten too.
     reads("spent")
     assert household.say("दूधवाले को पैसे दिए") == "amount_unclear"
     later = missing_amount.monotonic() + missing_amount.LIFETIME_SECONDS + 1
     monkeypatch.setattr(missing_amount, "monotonic", lambda: later)
     reads("unclear")
-    assert household.say("500") is None and household.texts()[-1] == hindi.UNCLEAR
+    assert household.say("500") is None and household.texts()[-1] == asked
 
 
 def test_a_voice_answer_that_failed_keeps_the_entry_waiting(household, monkeypatch) -> None:

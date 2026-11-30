@@ -60,6 +60,7 @@ _TEENS = {
 _TENS = {
     "ഇരുപത്": 20,
     "മുപ്പത്": 30,
+    "നുപ്പത്": 30,  # speech-to-text often hears മുപ്പത് this way
     "നാല്പത്": 40,
     "നാല്പ്പത്": 40,
     "അമ്പത്": 50,
@@ -73,6 +74,7 @@ _TENS = {
 # How many hundreds each word is; the spellings speech-to-text writes, standard or not.
 _HUNDREDS = {
     "നൂറ്": 1,
+    "ഒന്നൂറ്": 1,  # ഒന്നൂറ്റമ്പത്, a spoken "one hundred fifty"
     "ഇരുനൂറ്": 2,
     "ഇരുന്നൂറ്": 2,
     "മുന്നൂറ്": 3,

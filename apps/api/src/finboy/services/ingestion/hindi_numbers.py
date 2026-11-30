@@ -12,6 +12,7 @@ malayalam_numbers: OpenAI speech-to-text writes spoken Malayalam amounts as word
 
 import re
 import unicodedata
+from decimal import Decimal
 from fractions import Fraction
 
 from finboy.services.ingestion import malayalam_numbers
@@ -209,8 +210,14 @@ def _value(run: list[str]) -> Fraction | None:
     return total
 
 
-def find_amounts(text: str) -> list[int]:
-    """Every distinct amount (in paise) stated in text, in order of appearance."""
+def find_amounts(text: str, *, entry: bool = False) -> list[int]:
+    """Every distinct amount (in paise) stated in text, in order of appearance.
+
+    `entry` reads a diary entry, where the amount follows the item: a lone number word there
+    counts ("ചായ ഇരുപത്", "breakfast sixty", "रोटी बीस") from 10 up, and "100+300+190" is one
+    sum. Elsewhere (bank SMS, statements) a lone word still needs rupees named."""
+    if entry:
+        text = _SUM.sub(_added, text.translate(_DIGITS))
     tokens = _tokens(text)
     found: list[int] = []
     index = 0
@@ -232,7 +239,10 @@ def find_amounts(text: str) -> list[int]:
             and not _NUMBER.fullmatch(run[0])
             and not near_currency
         )
-        value = None if lone_word else _value(run)
+        said_after_item = entry and lone_word and _after_item(tokens, index, end)
+        value = None if lone_word and not said_after_item else _value(run)
+        if said_after_item and value is not None and value < _SMALLEST_SAID:
+            value = None  # "ചായ രണ്ട്" is two teas, not ₹2
         paise = None if value is None else value * 100
         if (
             value is not None
@@ -246,14 +256,69 @@ def find_amounts(text: str) -> list[int]:
     return found
 
 
-def parse_amount(text: str) -> int | None:
+def parse_amount(text: str, *, entry: bool = False) -> int | None:
     """Exactly one stated amount in paise, or None when absent or ambiguous."""
-    amounts = find_amounts(text)
+    amounts = find_amounts(text, entry=entry)
     return amounts[0] if len(amounts) == 1 else None
+
+
+# A diary entry's amount said in words comes after its item and is at least this many rupees;
+# a smaller word right after an item is usually a count ("ചായ രണ്ട്", two teas).
+_SMALLEST_SAID = 10
+# Digits joined by plus signs: "kuri 100+250+50+20" is one amount, ₹420.
+_SUM = re.compile(r"(?<![\d.])\d+(?:\.\d{1,2})?(?:\s*\+\s*\d+(?:\.\d{1,2})?)+(?![\d.])")
+
+
+def has_sum(text: str) -> bool:
+    """Whether the text adds digits with plus signs, as a diary entry may: "100+300+190"."""
+    return any(_total(found) >= _SMALLEST_SAID for found in _SUM.finditer(text.translate(_DIGITS)))
+
+
+def _total(found: re.Match[str]) -> Decimal:
+    return sum((Decimal(part) for part in re.split(r"\s*\+\s*", found[0])), Decimal(0))
+
+
+def _added(found: re.Match[str]) -> str:
+    total = _total(found)
+    return format(total, "f") if total >= _SMALLEST_SAID else found[0]  # "2+1 offer" counts
+
+
+def _after_item(tokens: list[str], start: int, end: int) -> bool:
+    """A lone number word that follows the item and ends the entry, perhaps with rupees, "only"
+    or a paid/got word after it: "ചായ ഇരുപത്", "salary twenty got"; never "do chai"."""
+    if start == 0 or _is_amount_token(tokens[start - 1]):
+        return False
+    return all(
+        token in CURRENCY or token in _ONLY or token in _AFTER_AMOUNT for token in tokens[end:]
+    )
 
 
 # Words that can stand next to a bare answer to "how many rupees?" without changing it.
 _ONLY = {_norm(word) for word in ("only", "just", "सिर्फ़", "बस", "मात्र", "മാത്രം")}
+# Words that can end an entry after its amount: paid, spent, got or received.
+_AFTER_AMOUNT = {
+    _norm(word)
+    for word in (
+        "paid",
+        "spent",
+        "gave",
+        "given",
+        "got",
+        "received",
+        "दिए",
+        "दिये",
+        "दिया",
+        "खर्च",
+        "मिले",
+        "मिला",
+        "मिली",
+        "കൊടുത്തു",
+        "കൊടുത്ത്",
+        "ചെലവായി",
+        "അടച്ചു",
+        "കിട്ടി",
+    )
+}
 
 
 def only_amount(text: str) -> int | None:

@@ -43,7 +43,7 @@ from finboy.services.assistant.language import money
 from finboy.services.assistant.models import AssistantAnswer, ChangeSetView
 from finboy.services.conversations import store
 from finboy.services.ingestion import dates
-from finboy.services.ingestion.hindi_numbers import only_amount
+from finboy.services.ingestion.hindi_numbers import find_amounts, only_amount
 from finboy.services.ingestion.types import Category
 from finboy.services.money import budgets, merchants
 from finboy.services.money.models import Correction
@@ -345,6 +345,9 @@ def _handle(conversation: Conversation) -> str | None:
     typed = categories.exact(text) if picking is not None else None
     if picking is not None and typed is not None:
         return _set_category(conversation, picking, typed)
+    bare = only_amount(text) if fixing is None else None
+    if bare is not None:
+        return _ask_item(conversation, bare)
     try:
         readings = statement.read_statements(text, conversation.settings, today_ist())
     except ProviderUnavailable:
@@ -356,6 +359,12 @@ def _handle(conversation: Conversation) -> str | None:
         settled, error = _settle_fix(conversation, fixing, reading, text)
         if settled:
             return error
+    # "kuri 300" or "200 rs shop" only records money: save it rather than ask the advisor,
+    # which can't (docs/whatsapp.md, "Missing amounts").
+    entry = statement.as_entry(reading, text, today_ist())
+    if entry is not None:
+        logger.info("diary.read_as_entry", extra={"stage": reading.kind})
+        readings, reading = [entry], entry
     if reading.kind == "question" and reading.checkup is not None:
         return cfo.CHECKUPS[reading.checkup](conversation)
     if advising and reading.kind in {"question", "unclear"}:
@@ -386,8 +395,10 @@ def _handle(conversation: Conversation) -> str | None:
 def _finish_waiting(
     conversation: Conversation, waiting: statement.Statement, text: str
 ) -> tuple[bool, str | None]:
-    """The message after "how many rupees?" or "which date?": only that answer completes the
-    entry; anything else is read as usual and the entry is forgotten."""
+    """The message after "how many rupees?", "which date?" or "what was it for?": only that
+    answer completes the entry; anything else is read as usual and the entry is forgotten."""
+    if waiting.needs_item:
+        return _finish_item(conversation, waiting, text)
     if waiting.kind == "due" and waiting.amount_minor is not None and waiting.due_date is None:
         today = today_ist()
         reply = replies.read_reply(text, today, "future")
@@ -409,7 +420,48 @@ def _finish_waiting(
     amount = only_amount(text)
     if amount is None:
         return False, None
+    logger.info("diary.amount_recovered", extra={"stage": "amount"})
     return True, _save(conversation, [replace(waiting, amount_minor=amount)])
+
+
+def _ask_item(conversation: Conversation, amount_minor: int) -> str | None:
+    """A bare amount with nothing waiting ("20", "200 rs"): FinBoy asks what it was for and keeps
+    the amount, in memory only, for the reply (docs/whatsapp.md, "Missing amounts")."""
+    missing_amount.hold(
+        conversation.binding.id,
+        statement.Statement("spent", amount_minor, day=today_ist(), needs_item=True),
+    )
+    logger.info("diary.item_asked", extra={"stage": "amount"})
+    words, amount = conversation.words, money(amount_minor)
+    return _say(
+        conversation,
+        words.AMOUNT_FOR.format(amount=amount),
+        words.AMOUNT_FOR_SPEECH.format(amount=amount),
+    )
+
+
+def _finish_item(
+    conversation: Conversation, waiting: statement.Statement, text: str
+) -> tuple[bool, str | None]:
+    """The reply to "what was ₹20 for?" is read together with the amount. A reply with an amount
+    of its own is a new entry, and one that isn't a payment is read as usual."""
+    if waiting.amount_minor is None or find_amounts(text, entry=True):
+        return False, None
+    whole, paise = divmod(waiting.amount_minor, 100)
+    said = f"{whole}.{paise:02}" if paise else str(whole)
+    try:
+        readings = statement.read_statements(f"{text} {said}", conversation.settings, today_ist())
+    except ProviderUnavailable:
+        return False, None
+    payments = [
+        reading
+        for reading in readings
+        if reading.kind in {"spent", "received"} and reading.amount_minor == waiting.amount_minor
+    ]
+    if not payments:
+        return False, None
+    logger.info("diary.amount_recovered", extra={"stage": "item"})
+    return True, _save(conversation, payments[:1])
 
 
 def _save(conversation: Conversation, readings: list[statement.Statement]) -> str | None:

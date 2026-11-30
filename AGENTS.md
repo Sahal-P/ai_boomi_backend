@@ -413,3 +413,16 @@ One agent on feat/finboy-advisor-edits, loopback 8161/3161, disposable finboy_si
 `0024_record_changes`. `ADVISOR_EDITS_ENABLED` stays false until `pnpm eval:advisor` passes live and
 the human approves the release. WhatsApp never merges or deletes records; logs carry counts, never
 payees or amounts; admins never see change sets.
+
+## Diary accuracy round — 30 November 2026
+
+From release d3a7ac3 the human asked to build the high-priority Jira work that fits one round:
+SCRUM-12 (amounts said in words), SCRUM-13's sums, SCRUM-15 (entries that went to Ask), SCRUM-14's
+bare amounts and SCRUM-21 (the webhook). `docs/diary-accuracy/contract.md` supersedes these only
+for diary entries and the webhook, as documented there:
+- "a lone number word needs rupees named";
+- "a webhook call with any unreadable item is rejected".
+
+One agent on feat/finboy-diary-accuracy; no migration, flag or dependency; `pnpm eval:diary` gates
+the reader. Nothing new is stored. Logs carry stages, codes and field paths, never message text,
+payees, amounts or phone numbers.

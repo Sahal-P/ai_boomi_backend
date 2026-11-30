@@ -4,6 +4,7 @@ are kept only in the message log of a household that agreed (docs/conversation-r
 import hashlib
 import hmac
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -13,6 +14,8 @@ from pydantic import BaseModel, Field, ValidationError
 
 from finboy.services.accounts import visits
 from finboy.services.whatsapp.config import ChannelConfig
+
+logger = logging.getLogger(__name__)
 
 
 class InvalidWebhook(Exception):
@@ -141,131 +144,148 @@ def verify_signature(raw: bytes, signature: str, config: ChannelConfig) -> bool:
 
 
 def parse_events(raw: bytes, config: ChannelConfig) -> tuple[list[InboundQuestion], list[Status]]:
+    """The events in one signed call. Only an unreadable or oversized body is rejected: an item
+    FinBoy can't read, or one for another account or number, is skipped and logged, so one odd
+    message never costs the others (docs/whatsapp.md, "Webhook")."""
     try:
         data = json.loads(raw)
-        if not isinstance(data, dict) or data.get("object") != "whatsapp_business_account":
-            raise InvalidWebhook
-        entries = data.get("entry", [])
-        if not isinstance(entries, list) or len(entries) > 16:
-            raise InvalidWebhook
-        questions: list[InboundQuestion] = []
-        statuses: list[Status] = []
-        for entry in entries:
-            if not isinstance(entry, dict) or entry.get("id") != config.account_id:
-                raise InvalidWebhook
-            changes = entry.get("changes", [])
-            if not isinstance(changes, list) or len(changes) > 16:
-                raise InvalidWebhook
-            for change in changes:
-                if not isinstance(change, dict):
-                    raise InvalidWebhook
-                if change.get("field") != "messages":
-                    continue
-                value = change.get("value")
-                if not isinstance(value, dict) or value.get("messaging_product") != "whatsapp":
-                    raise InvalidWebhook
-                metadata = value.get("metadata")
-                if (
-                    not isinstance(metadata, dict)
-                    or metadata.get("phone_number_id") != config.phone_id
-                ):
-                    raise InvalidWebhook
-                messages, updates = value.get("messages", []), value.get("statuses", [])
-                if not isinstance(messages, list) or not isinstance(updates, list):
-                    raise InvalidWebhook
-                if len(messages) > 32 or len(updates) > 64:
-                    raise InvalidWebhook
-                for item in messages:
-                    if not isinstance(item, dict):
-                        raise InvalidWebhook
-                    if item.get("type") not in {
-                        "text",
-                        "audio",
-                        "image",
-                        "document",
-                        "interactive",
-                        "button",
-                    } or (item.get("type") == "document" and not config.statements):
-                        continue
-                    interactive = item.get("interactive")
-                    if item.get("type") == "interactive" and (
-                        not isinstance(interactive, dict)
-                        or interactive.get("type") not in {"button_reply", "list_reply"}
-                    ):
-                        # Flow and other replies are not used by FinBoy; acknowledge only.
-                        continue
-                    msg = Message.model_validate(item)
-                    when = datetime.fromtimestamp(int(msg.timestamp), UTC)
-                    quoted = msg.context.message_id if msg.context else None
-                    if msg.type == "text" and msg.text is not None:
-                        body, ref = visits.split_ref(msg.text.body)
-                        questions.append(
-                            InboundQuestion(
-                                msg.id, msg.from_, when, "text", body, context_id=quoted, ref=ref
-                            )
-                        )
-                    elif msg.type == "audio" and msg.audio is not None:
-                        questions.append(
-                            InboundQuestion(
-                                msg.id,
-                                msg.from_,
-                                when,
-                                "audio",
-                                media_id=msg.audio.id,
-                                mime_type=msg.audio.mime_type,
-                                context_id=quoted,
-                            )
-                        )
-                    elif msg.type == "image" and msg.image is not None:
-                        questions.append(
-                            InboundQuestion(
-                                msg.id,
-                                msg.from_,
-                                when,
-                                "image",
-                                media_id=msg.image.id,
-                                mime_type=msg.image.mime_type,
-                            )
-                        )
-                    elif msg.type == "document" and msg.document is not None:
-                        questions.append(
-                            InboundQuestion(
-                                msg.id,
-                                msg.from_,
-                                when,
-                                "document",
-                                media_id=msg.document.id,
-                                mime_type=msg.document.mime_type,
-                            )
-                        )
-                    elif (
-                        msg.type == "interactive"
-                        and msg.interactive is not None
-                        and (reply := msg.interactive.button_reply or msg.interactive.list_reply)
-                    ):
-                        # A list row works exactly like a button: FinBoy's own opaque ID only.
-                        questions.append(
-                            InboundQuestion(msg.id, msg.from_, when, "button", button_id=reply.id)
-                        )
-                    elif msg.type == "button" and msg.button is not None:
-                        questions.append(
-                            InboundQuestion(
-                                msg.id, msg.from_, when, "button", button_id=msg.button.payload
-                            )
-                        )
-                    else:
-                        raise InvalidWebhook
-                for update in updates:
-                    # Future provider statuses are acknowledged safely, with no invented transition.
-                    if isinstance(update, dict) and update.get("status") in {
-                        "sent",
-                        "delivered",
-                        "read",
-                        "failed",
-                    }:
-                        statuses.append(Status.model_validate(update))
-        if len(questions) > 32 or len(statuses) > 64:
-            raise InvalidWebhook
-        return questions, statuses
-    except ValueError, TypeError, OverflowError, OSError, ValidationError, RecursionError:
+    except ValueError, RecursionError:
         raise InvalidWebhook from None
+    if not isinstance(data, dict) or data.get("object") != "whatsapp_business_account":
+        raise InvalidWebhook
+    entries = data.get("entry", [])
+    if not isinstance(entries, list) or len(entries) > 16:
+        raise InvalidWebhook
+    questions: list[InboundQuestion] = []
+    statuses: list[Status] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("id") != config.account_id:
+            _skipped("entry", "other_account")
+            continue
+        changes = entry.get("changes", [])
+        if not isinstance(changes, list) or len(changes) > 16:
+            raise InvalidWebhook
+        for change in changes:
+            found = _change(change, config)
+            if found is None:
+                continue
+            messages, updates = found
+            questions += [q for item in messages if (q := _question(item, config)) is not None]
+            statuses += [s for update in updates if (s := _status(update)) is not None]
+    if len(questions) > 32 or len(statuses) > 64:
+        raise InvalidWebhook
+    return questions, statuses
+
+
+MESSAGE_TYPES = {"text", "audio", "image", "document", "interactive", "button"}
+# Future provider statuses ("played", ...) are acknowledged with no invented transition.
+KNOWN_STATUSES = {"sent", "delivered", "read", "failed"}
+
+
+def _skipped(stage: str, outcome: str, error: ValidationError | None = None) -> None:
+    """An item FinBoy can't read: logged by where it failed (`field` is a path such as
+    `from` or `text.body`), never by its value."""
+    extra = {"stage": stage, "outcome": outcome}
+    problems = error.errors(include_url=False, include_input=False) if error else []
+    if problems:
+        extra["field"] = ".".join(str(part) for part in problems[0]["loc"])
+        extra["error_type"] = problems[0]["type"]
+    logger.warning("whatsapp.webhook_item_skipped", extra=extra)
+
+
+def _change(change: object, config: ChannelConfig) -> tuple[list[object], list[object]] | None:
+    """A change's messages and statuses, or None for one FinBoy doesn't read."""
+    if not isinstance(change, dict):
+        _skipped("change", "malformed")
+        return None
+    if change.get("field") != "messages":
+        return None
+    value = change.get("value")
+    if not isinstance(value, dict) or value.get("messaging_product") != "whatsapp":
+        _skipped("change", "malformed")
+        return None
+    metadata = value.get("metadata")
+    if not isinstance(metadata, dict) or metadata.get("phone_number_id") != config.phone_id:
+        _skipped("change", "other_number")
+        return None
+    messages, updates = value.get("messages", []), value.get("statuses", [])
+    if not isinstance(messages, list) or not isinstance(updates, list):
+        _skipped("change", "malformed")
+        return None
+    if len(messages) > 32 or len(updates) > 64:
+        raise InvalidWebhook
+    return messages, updates
+
+
+def _question(item: object, config: ChannelConfig) -> InboundQuestion | None:
+    """One inbound message as a question; None for a kind FinBoy doesn't use (acknowledged
+    quietly) or one it can't read (skipped and logged)."""
+    if not isinstance(item, dict):
+        _skipped("message", "malformed")
+        return None
+    kind = item.get("type")
+    if kind not in MESSAGE_TYPES or (kind == "document" and not config.statements):
+        return None
+    interactive = item.get("interactive")
+    if kind == "interactive" and (
+        not isinstance(interactive, dict)
+        or interactive.get("type") not in {"button_reply", "list_reply"}
+    ):
+        return None  # Flow and other replies are not used by FinBoy; acknowledge only.
+    try:
+        msg = Message.model_validate(item)
+        when = datetime.fromtimestamp(int(msg.timestamp), UTC)
+    except ValidationError as error:
+        _skipped("message", "invalid", error)
+        return None
+    except ValueError, OverflowError, OSError:
+        _skipped("message", "invalid_time")
+        return None
+    quoted = msg.context.message_id if msg.context else None
+    if msg.type == "text" and msg.text is not None:
+        body, ref = visits.split_ref(msg.text.body)
+        return InboundQuestion(msg.id, msg.from_, when, "text", body, context_id=quoted, ref=ref)
+    if msg.type == "audio" and msg.audio is not None:
+        return InboundQuestion(
+            msg.id,
+            msg.from_,
+            when,
+            "audio",
+            media_id=msg.audio.id,
+            mime_type=msg.audio.mime_type,
+            context_id=quoted,
+        )
+    if msg.type == "image" and msg.image is not None:
+        return InboundQuestion(
+            msg.id, msg.from_, when, "image", media_id=msg.image.id, mime_type=msg.image.mime_type
+        )
+    if msg.type == "document" and msg.document is not None:
+        return InboundQuestion(
+            msg.id,
+            msg.from_,
+            when,
+            "document",
+            media_id=msg.document.id,
+            mime_type=msg.document.mime_type,
+        )
+    if (
+        msg.type == "interactive"
+        and msg.interactive is not None
+        and (reply := msg.interactive.button_reply or msg.interactive.list_reply)
+    ):
+        # A list row works exactly like a button: FinBoy's own opaque ID only.
+        return InboundQuestion(msg.id, msg.from_, when, "button", button_id=reply.id)
+    if msg.type == "button" and msg.button is not None:
+        return InboundQuestion(msg.id, msg.from_, when, "button", button_id=msg.button.payload)
+    _skipped("message", "missing_body")
+    return None
+
+
+def _status(update: object) -> Status | None:
+    if not isinstance(update, dict) or update.get("status") not in KNOWN_STATUSES:
+        return None
+    try:
+        return Status.model_validate(update)
+    except ValidationError as error:
+        _skipped("status", "invalid", error)
+        return None

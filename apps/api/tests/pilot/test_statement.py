@@ -518,3 +518,79 @@ def test_a_lasting_fact_rides_on_the_first_statement_only_for_entries() -> None:
     plain = statement._remembering(reading(), [Statement("spent", 6000)])
     assert plain[0].remember is None
     assert "remember:" in statement.PROMPT and "health" in statement.PROMPT
+
+
+def test_an_amount_said_in_words_after_the_item_is_grounded() -> None:
+    """The model copies "ഇരുപത്"; code reads it as ₹20 because it follows the item."""
+    grounded = statement._ground(
+        reading(amount_phrase="ഇരുപത്", counterparty=None, category="food_dining"),
+        "ചായ ഇരുപത്",
+        TODAY,
+    )
+    assert grounded.amount_minor == 2000
+    counted = statement._ground(reading(amount_phrase="രണ്ട്", counterparty=None), "രണ്ട് ചായ", TODAY)
+    assert counted.amount_minor is None  # two teas, not ₹2
+
+
+def test_any_starts_a_question() -> None:
+    assert statement.QUESTION.search("Any payment for January")
+    assert not statement.QUESTION.search("anything 20")
+
+
+@pytest.mark.parametrize(
+    ("text", "kind", "rupees", "category"),
+    [
+        ("kuri 300", "spent", 300, "other"),
+        ("200 rs shop", "spent", 200, "other"),
+        ("200 കൂലി കിട്ടി", "received", 200, "wages"),
+        ("ചായ ഇരുപത്", "spent", 20, "food_dining"),
+        ("kuri 100+250+50+20", "spent", 420, "other"),
+    ],
+)
+def test_a_short_entry_is_read_by_code(text: str, kind: str, rupees: int, category: str) -> None:
+    read = statement.entry_reading(text, TODAY)
+    assert read is not None
+    assert (read.kind, read.amount_minor, read.category, read.day) == (
+        kind,
+        rupees * 100,
+        category,
+        TODAY,
+    )
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "20",  # a bare amount: FinBoy asks what it was for
+        "Any payment for January",
+        "how much this week",
+        "Movie ticket",
+        "paid the milkman and the newspaper boy 300 today",
+        "₹500 debited from a/c XX1234",
+        "food budget 5000",
+        "save 3000 every month",
+    ],
+)
+def test_other_messages_stay_with_the_reader(text: str) -> None:
+    assert statement.entry_reading(text, TODAY) is None
+
+
+def test_code_adds_a_sum_whatever_part_the_model_copies() -> None:
+    text = "Snacks 100+300+190+200"
+    for phrase in ("100", "100+300+190+200", None):
+        grounded = statement._ground(reading(amount_phrase=phrase, counterparty=None), text, TODAY)
+        assert grounded.amount_minor == 79000
+    parts = reading(
+        amount_phrase="100",
+        counterparty=None,
+        more=[item(amount_phrase=part) for part in ("300", "190", "200")],
+    )
+    assert [s.amount_minor for s in statement._ground_all(parts, text, TODAY)] == [79000]
+    # A sum inside one of several items belongs to that item.
+    listed = reading(
+        amount_phrase="200+100",
+        counterparty=None,
+        more=[item(amount_phrase="250", category="groceries")],
+    )
+    both = statement._ground_all(listed, "fish 200+100, vegetables 250", TODAY)
+    assert [s.amount_minor for s in both] == [30000, 25000]

@@ -1,10 +1,11 @@
 """The gate for the diary reader's dates and amounts (docs/whatsapp.md, "Dates and card replies").
 
 Synthetic messages in English, Hindi, Malayalam, Hinglish and Manglish (fixtures/diary/cases.json)
-go through `statement.read_statements`, the code the app uses, with the configured entry-parser
-model, read as if today were 22 November 2026. A wrong date or amount fails the run outright, and
-at least 95% of cases must be read exactly. `--check` needs no network: it checks the code's own
-date reading and that no date is ever read as an amount. Output names cases by ID only.
+go through `statement.read_statements` and `statement.as_entry`, the code the app uses, with the
+configured entry-parser model, read as if today were 22 November 2026. A wrong date or amount
+fails the run outright, and at least 95% of cases must be read exactly. `--check` needs no
+network: it checks the code's own date reading and that no date is ever read as an amount. Output
+names cases by ID only.
 """
 
 import argparse
@@ -46,7 +47,7 @@ def check(case: Case) -> str | None:
             return "date"
     if "ask" in case and said.problem != case["ask"]:
         return "ask"
-    amount = parse_amount(dates.strip(case["text"], said.spans))
+    amount = parse_amount(dates.strip(case["text"], said.spans), entry=True)
     if amount is not None and amount != case.get("amount"):
         return "amount"
     return None
@@ -76,9 +77,11 @@ def judge(case: Case, read: list[statement.Statement]) -> tuple[Verdict, str]:
 
 def _read(case: Case, settings: Settings) -> tuple[Verdict, str]:
     try:
-        return judge(case, statement.read_statements(case["text"], settings, TODAY))
+        read = statement.read_statements(case["text"], settings, TODAY)
     except ProviderUnavailable:
         return "miss", "unavailable"
+    entry = statement.as_entry(read[0], case["text"], TODAY)
+    return judge(case, read if entry is None else [entry])
 
 
 def main() -> int:

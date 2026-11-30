@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import logging
 from unittest.mock import MagicMock
 from uuid import uuid4
 
@@ -45,22 +46,88 @@ def test_language_input_is_passed_without_channel_reasoning(
     assert not verify_signature(raw + b" ", signed(raw, config)["X-Hub-Signature-256"], config)
 
 
+def test_a_body_that_is_not_whatsapp_is_rejected(config: ChannelConfig) -> None:
+    data = payload()
+    data.update(object="other")
+    with pytest.raises(InvalidWebhook):
+        parse_events(json.dumps(data).encode(), config)
+    with pytest.raises(InvalidWebhook):
+        parse_events(b"{not json", config)
+
+
 @pytest.mark.parametrize(
-    "mutate",
+    ("mutate", "stage", "outcome"),
     [
-        lambda d: d.update(object="other"),
-        lambda d: d["entry"][0].update(id="wrong"),
-        lambda d: d["entry"][0]["changes"][0]["value"]["metadata"].update(phone_number_id="wrong"),
-        lambda d: d["entry"][0]["changes"][0]["value"]["messages"][0].update(
-            timestamp="999999999999"
+        (lambda d: d["entry"][0].update(id="wrong"), "entry", "other_account"),
+        (
+            lambda d: d["entry"][0]["changes"][0]["value"]["metadata"].update(
+                phone_number_id="wrong"
+            ),
+            "change",
+            "other_number",
+        ),
+        (
+            lambda d: d["entry"][0]["changes"][0]["value"]["messages"][0].update(
+                timestamp="999999999999"
+            ),
+            "message",
+            "invalid_time",
         ),
     ],
 )
-def test_context_validation(config: ChannelConfig, mutate) -> None:
+def test_events_for_another_account_or_number_or_time_are_skipped(
+    config: ChannelConfig, caplog: pytest.LogCaptureFixture, mutate, stage: str, outcome: str
+) -> None:
     data = payload()
     mutate(data)
-    with pytest.raises(InvalidWebhook):
-        parse_events(json.dumps(data).encode(), config)
+    with caplog.at_level(logging.WARNING, logger="finboy.services.whatsapp.events"):
+        questions, statuses = parse_events(json.dumps(data).encode(), config)
+    assert questions == [] and statuses == []
+    [record] = caplog.records
+    assert (record.msg, record.stage, record.outcome) == (
+        "whatsapp.webhook_item_skipped",
+        stage,
+        outcome,
+    )
+
+
+def test_one_unreadable_message_does_not_cost_the_others(
+    config: ChannelConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    data = payload(text="chaya 20")
+    messages = data["entry"][0]["changes"][0]["value"]["messages"]
+    long_text = "x" * 2001
+    messages.append({**messages[0], "id": "wamid.long", "text": {"body": long_text}})
+    messages.append({**messages[0], "id": "wamid.odd", "from": "a.username"})
+    with caplog.at_level(logging.WARNING, logger="finboy.services.whatsapp.events"):
+        questions, _ = parse_events(json.dumps(data).encode(), config)
+    assert [question.text for question in questions] == ["chaya 20"]
+    skipped = [(record.stage, record.field, record.error_type) for record in caplog.records]
+    assert skipped == [
+        ("message", "text.body", "string_too_long"),
+        ("message", "from", "string_pattern_mismatch"),
+    ]
+    # Logs carry where a message failed, never what it said or who sent it.
+    logged = " ".join(str(record.__dict__) for record in caplog.records)
+    assert long_text not in logged and "a.username" not in logged
+
+
+def test_a_status_for_an_unusual_recipient_is_skipped(
+    config: ChannelConfig, caplog: pytest.LogCaptureFixture
+) -> None:
+    data = payload()
+    value = data["entry"][0]["changes"][0]["value"]
+    value["messages"] = []
+    value["statuses"] = [
+        {"id": "wamid.a", "status": "read", "recipient_id": "919000000001"},
+        {"id": "wamid.b", "status": "delivered", "recipient_id": "a.username"},
+        {"id": "wamid.c", "status": "played", "recipient_id": "919000000001"},
+    ]
+    with caplog.at_level(logging.WARNING, logger="finboy.services.whatsapp.events"):
+        _, statuses = parse_events(json.dumps(data).encode(), config)
+    assert [status.id for status in statuses] == ["wamid.a"]
+    [record] = caplog.records
+    assert (record.stage, record.field) == ("status", "recipient_id")
 
 
 def test_image_messages_use_only_media_id_and_mime(config: ChannelConfig) -> None:
@@ -74,11 +141,11 @@ def test_image_messages_use_only_media_id_and_mime(config: ChannelConfig) -> Non
 
 
 @pytest.mark.parametrize("image", [{"id": "not-digits", "mime_type": "image/png"}, {"id": "1"}])
-def test_malformed_image_messages_fail_closed(config: ChannelConfig, image: dict) -> None:
+def test_malformed_image_messages_are_skipped(config: ChannelConfig, image: dict) -> None:
     data = payload(kind="image")
     data["entry"][0]["changes"][0]["value"]["messages"][0]["image"] = image
-    with pytest.raises(InvalidWebhook):
-        parse_events(json.dumps(data).encode(), config)
+    questions, _ = parse_events(json.dumps(data).encode(), config)
+    assert questions == []
 
 
 def test_status_only_and_unsupported_events(config: ChannelConfig) -> None:
@@ -209,3 +276,28 @@ async def test_durable_admission_failure_returns_retryable_fixed_error(
         )
     assert response.status_code == 503 and "private" not in response.text
     assert not process.called
+
+
+@pytest.mark.anyio
+async def test_a_call_with_one_unreadable_message_is_accepted_for_the_rest(
+    wa_settings: Settings, config: ChannelConfig, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Meta resends rejected calls, so one odd item must not turn a whole call into a 400."""
+    monkeypatch.setattr(routes, "sessionmaker", MagicMock())
+    admitted: list[list[str]] = []
+
+    def admit(_session, _config, questions, _statuses, **_kwargs) -> list:
+        admitted.append([question.text for question in questions])
+        return []
+
+    monkeypatch.setattr(routes, "admit", admit)
+    data = payload(text="chaya 20")
+    messages = data["entry"][0]["changes"][0]["value"]["messages"]
+    messages.append({**messages[0], "id": "wamid.long", "text": {"body": "x" * 2001}})
+    raw = json.dumps(data).encode()
+    app = create_app(wa_settings)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/v1/whatsapp/webhook", content=raw, headers=signed(raw, config)
+        )
+    assert response.status_code == 200 and admitted == [["chaya 20"]]

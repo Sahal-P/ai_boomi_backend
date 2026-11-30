@@ -28,7 +28,7 @@ from finboy.services.assistant.language import resolve_style
 from finboy.services.ingestion import dates
 from finboy.services.ingestion.amounts import AMOUNT_PATTERN
 from finboy.services.ingestion.amounts import parse_amount as rupees
-from finboy.services.ingestion.hindi_numbers import parse_amount
+from finboy.services.ingestion.hindi_numbers import has_sum, only_amount, parse_amount
 from finboy.services.ingestion.types import Category
 from finboy.services.money.budgets import INCOME as NOT_BUDGETED
 from finboy.services.triage import service as triage
@@ -66,7 +66,7 @@ GOAL_WORD = re.compile(
 # anywhere.
 QUESTION = re.compile(
     r"[?？]|^\s*(?:कितना|कितने|कितनी|क्या|कब|कौन|कैसे|बताओ|बताइए|बताइये|kitna|kitne|kya|kab"
-    r"|how|what|when|where|which|show|tell|എന്ത്|എന്താണ്|എപ്പോൾ|ആര്|എങ്ങനെ|ഏത്|എവിടെ)"
+    r"|how|what|when|where|which|show|tell|any|എന്ത്|എന്താണ്|എപ്പോൾ|ആര്|എങ്ങനെ|ഏത്|എവിടെ)"
     r"(?=[\s,।!]|$)|(?:^|\s)എത്ര(?=[\s,!]|$)",
     re.IGNORECASE,
 )
@@ -170,6 +170,52 @@ class Statement:
     # the month it named, so FinBoy asks for just what is missing.
     date_problem: str | None = None
     date_month: int | None = None
+    # A bare amount ("20") waiting for what it was for (docs/whatsapp.md, "Missing amounts").
+    needs_item: bool = False
+
+
+# Words that make a short entry money received rather than spent.
+RECEIVED = re.compile(
+    r"(?:^|\s)(?:got|received|credited|salary|मिला|मिले|मिली|सैलरी|കിട്ടി|ശമ്പളം)(?=[\s,.!।]|$)",
+    re.IGNORECASE,
+)
+# The longest message `entry_reading` reads by code; longer ones stay with the reader.
+ENTRY_WORDS = 6
+
+
+def entry_reading(text: str, today: date) -> Statement | None:
+    """A short message that only records money, read by code when the reader took it for a
+    question or chat ("kuri 300", "200 rs shop"), so it is saved rather than sent to Ask.
+    A bare amount ("20") is not one: FinBoy asks what it was for."""
+    if (
+        QUESTION.search(text)
+        or BANK_SMS.search(text)
+        or BUDGET_WORD.search(text)
+        or GOAL_WORD.search(text)
+        or len(text.split()) > ENTRY_WORDS
+    ):
+        return None
+    if only_amount(text) is not None:
+        return None
+    text = mask(text)
+    said = dates.read_date(text, today, "past")
+    amount = parse_amount(dates.strip(text, said.spans), entry=True)
+    if amount is None:
+        return None
+    return Statement(
+        "received" if RECEIVED.search(text) else "spent",
+        amount,
+        day=said.day or today,
+        category=categories.named(text) or "other",
+    )
+
+
+def as_entry(reading: Statement, text: str, today: date) -> Statement | None:
+    """The entry `entry_reading` finds in a message the reader took for a question or chat.
+    Check-ups stay check-ups. The app and the diary eval both decide this way."""
+    if reading.kind not in {"question", "unclear"} or reading.checkup is not None:
+        return None
+    return entry_reading(text, today)
 
 
 def mask(text: str) -> str:
@@ -180,7 +226,7 @@ def mask(text: str) -> str:
 def _whole_amount(text: str) -> int | None:
     """The message's one amount; in a bank SMS, its first rupee amount that is not a balance."""
     if not BANK_SMS.search(text):
-        return parse_amount(text)
+        return parse_amount(text, entry=True)
     for found in SMS_AMOUNT.finditer(text):
         if "bal" in text[max(0, found.start() - 24) : found.start()].casefold():
             continue
@@ -248,6 +294,18 @@ def _amount_phrase(phrase: str | None, text: str) -> str | None:
     return clean if re.search(pattern, _plain(text), re.IGNORECASE) else None
 
 
+def _phrase_amount(phrase: str) -> int | None:
+    """The amount in the phrase the model copied: "₹500", "500 രൂപ", "ചായ ഇരുപത്", or a number
+    word on its own ("ഇരുപത്"), which counts from ₹10 up; a smaller one is often a count."""
+    amount = parse_amount(phrase, entry=True)
+    if amount is not None:
+        return amount
+    amount = only_amount(phrase)
+    if amount is not None and amount < 1000 and not any(char.isdigit() for char in phrase):
+        return None
+    return amount
+
+
 def _without_dates(text: str, today: date, direction: dates.Direction) -> str:
     return dates.strip(text, dates.read_date(text, today, direction).spans)
 
@@ -256,8 +314,11 @@ def _ground(reading: StatementReading, text: str, today: date) -> Statement:
     if reading.type in {"question", "unclear"}:
         return Statement(reading.type)
     plain = _without_dates(text, today, "future" if reading.type == "due" else "past")
-    phrase = _amount_phrase(reading.amount_phrase, plain)
-    amount = (parse_amount(phrase) if phrase else None) or _whole_amount(plain)
+    if has_sum(plain):  # code adds "100+300+190"; the model may copy only one part of it
+        amount = _whole_amount(plain)
+    else:
+        phrase = _amount_phrase(reading.amount_phrase, plain)
+        amount = (_phrase_amount(phrase) if phrase else None) or _whole_amount(plain)
     if reading.type == "budget":
         spending = reading.category is not None and reading.category not in NOT_BUDGETED
         return Statement(
@@ -295,10 +356,12 @@ def _ground_all(reading: StatementReading, text: str, today: date) -> list[State
     if not reading.more or reading.type not in {"spent", "received", "due"}:
         return [_ground(reading, text, today)]
     plain = _without_dates(_without_dates(text, today, "past"), today, "future")
+    if has_sum(plain) and _whole_amount(plain) is not None:
+        return [_ground(reading, text, today)]  # "100+300+190" split into its parts
     items: list[Statement] = []
     for item in [reading, *reading.more][:MAX_ITEMS]:
         phrase = _amount_phrase(item.amount_phrase, plain)
-        amount = parse_amount(phrase) if phrase else None
+        amount = _phrase_amount(phrase) if phrase else None
         if amount is None:
             continue
         if item.type == "due":
@@ -417,7 +480,7 @@ def _fast(sort: triage.Sorted, text: str, today: date) -> list[Statement] | None
     if kind in {"question", "other"}:
         return [Statement("question" if kind == "question" else "unclear")]
     said = dates.read_date(text, today, "past")
-    amount = parse_amount(dates.strip(text, said.spans))
+    amount = parse_amount(dates.strip(text, said.spans), entry=True)
     if amount is None or BANK_SMS.search(text):
         return None
     chosen = sort.pick("category")

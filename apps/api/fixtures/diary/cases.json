@@ -450,5 +450,100 @@
    "unclear",
    "due"
   ]
+ },
+ {
+  "id": "spent-ml-tea-words",
+  "text": "ചായ ഇരുപത്",
+  "kind": "spent",
+  "amount": 2000
+ },
+ {
+  "id": "spent-ml-tea-twelve",
+  "text": "ചായ പന്ത്രണ്ട്",
+  "kind": "spent",
+  "amount": 1200
+ },
+ {
+  "id": "spent-ml-bus-compound",
+  "text": "ബസ് ഫെയർ നാൽപ്പത്തി മൂന്ന്",
+  "kind": "spent",
+  "amount": 4300
+ },
+ {
+  "id": "spent-ml-tea-paid-words",
+  "text": "ചായ ഇരുപത് കൊടുത്തു",
+  "kind": "spent",
+  "amount": 2000
+ },
+ {
+  "id": "spent-ml-two-teas",
+  "text": "രണ്ട് ചായ",
+  "kind": "spent",
+  "kinds": [
+   "spent",
+   "unclear"
+  ]
+ },
+ {
+  "id": "spent-en-breakfast-words",
+  "text": "Breakfast sixty",
+  "kind": "spent",
+  "amount": 6000
+ },
+ {
+  "id": "spent-hi-roti-words",
+  "text": "रोटी बीस",
+  "kind": "spent",
+  "amount": 2000
+ },
+ {
+  "id": "spent-en-sum",
+  "text": "Snacks 100+300+190+200",
+  "kind": "spent",
+  "amount": 79000
+ },
+ {
+  "id": "q-en-any-january",
+  "text": "Any payment for January",
+  "kind": "question"
+ },
+ {
+  "id": "spent-en-movie",
+  "text": "Movie 300",
+  "kind": "spent",
+  "amount": 30000
+ },
+ {
+  "id": "spent-manglish-unknown-item",
+  "text": "kuri 300",
+  "kind": "spent",
+  "amount": 30000
+ },
+ {
+  "id": "spent-hi-movie",
+  "text": "फ़िल्म 300",
+  "kind": "spent",
+  "amount": 30000
+ },
+ {
+  "id": "spent-ml-tea-misspelt",
+  "text": "ജായ ഇരുപത്",
+  "kind": "spent",
+  "amount": 2000
+ },
+ {
+  "id": "q-en-january-spends",
+  "text": "January spends",
+  "kind": "question"
+ },
+ {
+  "id": "q-hi-january-spends",
+  "text": "जनवरी का खर्च",
+  "kind": "question"
+ },
+ {
+  "id": "q-ml-january-spends",
+  "text": "ജനുവരിയിലെ ചെലവ്",
+  "kind": "question"
  }
 ]

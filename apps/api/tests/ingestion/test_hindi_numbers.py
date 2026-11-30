@@ -153,3 +153,73 @@ def test_an_article_next_to_a_real_amount_is_ignored() -> None:
 )
 def test_only_an_amount_answers_how_many_rupees(reply: str, rupees: int | None) -> None:
     assert only_amount(reply) == (rupees * 100 if rupees else None)
+
+
+@pytest.mark.parametrize(
+    ("entry", "rupees"),
+    [
+        # A lone number word after the item is the amount of a diary entry.
+        ("ചായ ഇരുപത്", 20),
+        ("ചായ പന്ത്രണ്ട്", 12),
+        ("ബസ് ഫെയർ നാൽപ്പത്തി മൂന്ന്", 43),
+        ("ബസ് നാൽപ്പത്തിമൂന്ന്", 43),
+        ("ചായ നുപ്പത്", 30),
+        ("ചായ ഒന്നൂറ്റമ്പത്", 150),
+        ("breakfast sixty", 60),
+        ("रोटी बीस", 20),
+        ("ചായ ഇരുപത് കൊടുത്തു", 20),
+        ("salary twenty thousand got", 20000),
+        # Digits joined by plus signs are one sum.
+        ("kuri 100+250+50+20", 420),
+        ("tea 10.50 + 4.50", 15),
+        ("soap 2+1 offer", None),  # under ₹10, a plus sign joins counts
+        # Unchanged: digits and amounts with rupees named.
+        ("tea 20", 20),
+        ("ചായയ്ക്ക് ഇരുപത് രൂപ", 20),
+        ("ഒരു കിലോ മാമ്പഴം അമ്പത് രൂപ", 50),
+        # A count is never an amount: before the item, or under ₹10 after it.
+        ("ചായ രണ്ട്", None),
+        ("രണ്ട് ചായ", None),
+        ("do chai", None),
+        ("ഇരുപത്", None),
+        # A word in the middle, or two amounts, stays with the reader.
+        ("ചായ ഇരുപത് വട", None),
+        ("fish 500 and groceries 200", None),
+    ],
+)
+def test_an_entry_reads_a_lone_number_word_after_the_item(entry: str, rupees: int | None) -> None:
+    assert parse_amount(entry, entry=True) == (rupees * 100 if rupees else None)
+
+
+@pytest.mark.parametrize("text", ["ചായ ഇരുപത്", "breakfast sixty", "रोटी बीस", "100+300"])
+def test_bank_messages_and_statements_keep_needing_rupees_named(text: str) -> None:
+    assert parse_amount(text) is None
+
+
+@pytest.mark.parametrize(
+    ("said", "rupees"),
+    [
+        # Spoken Malayalam hundreds and compounds: joined, spaced, chillu or virama.
+        ("ഒന്നൂറ്റമ്പത്", 150),
+        ("നൂറ്റമ്പത്", 150),
+        ("ഇരുന്നൂറ്റമ്പത്", 250),
+        ("നാൽപ്പത്തിമൂന്ന്", 43),
+        ("നാൽപ്പത്തി മൂന്ന്", 43),
+        ("നാല്പത്തിമൂന്ന്", 43),
+        # English shorthand and words.
+        ("1.5k", 1500),
+        ("2k", 2000),
+        ("2 lakh", 200000),
+        ("two thousand five hundred", 2500),
+    ],
+)
+def test_spoken_forms_are_read_alone_and_after_the_item(said: str, rupees: int) -> None:
+    assert only_amount(said) == rupees * 100
+    assert parse_amount(f"bill {said}", entry=True) == rupees * 100
+
+
+@pytest.mark.parametrize("said", ["one fifty", "two fifty"])
+def test_hundreds_said_as_two_numbers_are_asked_about(said: str) -> None:
+    """ "two fifty" may be ₹250 or two ₹50 notes, so FinBoy asks rather than guess."""
+    assert only_amount(said) is None
+    assert parse_amount(f"tea {said}", entry=True) is None

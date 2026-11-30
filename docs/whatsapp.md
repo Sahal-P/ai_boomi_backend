@@ -658,3 +658,32 @@ See [the advisor edits contract](advisor-edits-round/contract.md).
 - **Remembered names.** A payee renamed through Ask keeps the new name for its next diary entries:
   `_confirm` applies `merchants.remembered_name` with the remembered category.
 - WhatsApp still never merges or deletes records.
+
+## Diary accuracy (30 November 2026)
+
+This builds on "Missing amounts" above (`docs/diary-accuracy/contract.md`).
+
+- **Amounts after the item.**
+  - In a diary entry, a lone number word after the item is the amount from ₹10 up: "ചായ ഇരുപത്",
+    "breakfast sixty", "रोटी बीस", "ചായ ഇരുപത് കൊടുത്തു".
+  - A count stays a count: "രണ്ട് ചായ", "do chai", "ചായ രണ്ട്".
+  - "100+250+50+20" is one amount, added by code even when the model copies only one part.
+  - Bank SMS and statements still need rupees named.
+  - Speech-to-text spellings count inside amounts only: `നുപ്പത്` is 30 and `ഒന്നൂറ്` is 100,
+    so "ഒന്നൂറ്റമ്പത്" is 150.
+  - "one fifty" and "two fifty" are asked about, since "two fifty" can mean two ₹50 notes.
+- **Short entries are saved, not sent to Ask.** "kuri 300" or "200 rs shop" is saved even when the
+  reader took it for chat. It must have 6 words or fewer, one amount, no question word, no "?" and
+  no budget or saving word.
+- **Bare amounts.**
+  - "20" with nothing waiting gets "What was ₹20 for?" in the household's language.
+  - The reply ("chai") is read with the amount and saved. A reply with its own amount is a new entry.
+  - The amount waits in memory only, for up to ten minutes, like a missing amount.
+- **Questions.** "Any payment for January" goes to Ask: "any" starts a question.
+- **Webhook.**
+  - One unreadable message or status no longer rejects the call. It is skipped and logged as
+    `whatsapp.webhook_item_skipped` with its `stage`, `outcome`, `field` path and `error_type`,
+    never a value.
+  - The others are processed, and Meta gets 200.
+  - Events for another WhatsApp account or phone number are skipped the same way.
+  - A body that isn't JSON or isn't a WhatsApp event still gets 400, and a bad signature 403.

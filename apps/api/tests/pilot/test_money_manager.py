@@ -370,3 +370,50 @@ def test_a_check_up_in_other_words_gets_the_check_up(household, monkeypatch) -> 
     monkeypatch.setattr(pilot, "_answer", MagicMock(side_effect=AssertionError))
     assert household.say("aaj ka kharcha kitna hua batao") is None
     assert household.texts()[-1] == hindi.TODAY_EMPTY
+
+
+def recording(household: Household, monkeypatch, amount: int) -> list[str]:
+    """The lines sent through the pipeline, each saved as a record of `amount`."""
+    record, lines = household.record(amount=amount), []
+
+    def record_voice(*_args, **kwargs) -> Capture:
+        lines.append(kwargs["line"])
+        return Capture("saved", 0, None, record)
+
+    monkeypatch.setattr(pilot.capture, "record_voice", record_voice)
+    return lines
+
+
+def test_a_short_entry_the_reader_took_for_chat_is_saved(household, monkeypatch) -> None:
+    """ "kuri 300" only records money, so it is saved rather than sent to Ask."""
+    said(monkeypatch, Statement("unclear"))
+    monkeypatch.setattr(pilot, "_advise", MagicMock(side_effect=AssertionError))
+    monkeypatch.setattr(pilot, "_answer", MagicMock(side_effect=AssertionError))
+    lines = recording(household, monkeypatch, 30000)
+    household.say("kuri 300")
+    assert len(lines) == 1 and lines[0].startswith("Rs. 300.00 paid")
+
+
+def test_a_bare_amount_asks_what_it_was_for(household, monkeypatch) -> None:
+    def reads(text: str, *_args) -> list[Statement]:
+        if text == "chai 500":
+            return [spent(50000, "chai", "food_dining")]
+        return [Statement("unclear")]
+
+    monkeypatch.setattr(pilot.statement, "read_statements", reads)
+    lines = recording(household, monkeypatch, 50000)
+    assert household.say("500") is None
+    assert household.texts()[-1] == hindi.AMOUNT_FOR.format(amount="₹500") and lines == []
+    household.say("chai")
+    assert len(lines) == 1 and lines[0].startswith("Rs. 500.00 paid")
+
+
+def test_a_reply_with_its_own_amount_is_a_new_entry(household, monkeypatch) -> None:
+    def reads(text: str, *_args) -> list[Statement]:
+        return [spent(3000, "tea", "food_dining")] if text == "tea 30" else [Statement("unclear")]
+
+    monkeypatch.setattr(pilot.statement, "read_statements", reads)
+    lines = recording(household, monkeypatch, 3000)
+    household.say("500")
+    household.say("tea 30")
+    assert len(lines) == 1 and lines[0].startswith("Rs. 30.00 paid")

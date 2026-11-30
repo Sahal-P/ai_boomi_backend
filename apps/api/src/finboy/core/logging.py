@@ -36,6 +36,8 @@ class JsonFormatter(logging.Formatter):
             # Billing: FinBoy's own payment ID and PayU's short outcome code, never its message.
             "payment_id",
             "code",
+            # WhatsApp webhook: the path of a field FinBoy couldn't read, never its value.
+            "field",
         ):
             if hasattr(record, field):
                 payload[field] = getattr(record, field)

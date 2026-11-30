@@ -1,10 +1,11 @@
 import json
+import logging
 import time
 
 import httpx
 import pytest
 from finboy.services.whatsapp.config import ChannelConfig
-from finboy.services.whatsapp.events import InvalidWebhook, parse_events
+from finboy.services.whatsapp.events import parse_events
 from finboy.services.whatsapp.meta import MetaClient, MetaUnavailable
 
 BUTTON = "fb1:" + "a" * 32 + ":yes"
@@ -71,9 +72,14 @@ def test_reply_button_and_template_quick_reply_carry_only_our_id(config: Channel
         {"type": "button", "button": {"payload": BUTTON + "\n"}},
     ],
 )
-def test_foreign_button_ids_are_rejected(config: ChannelConfig, message: dict) -> None:
-    with pytest.raises(InvalidWebhook):
-        parse_events(webhook(message), config)
+def test_foreign_button_ids_are_skipped(
+    config: ChannelConfig, message: dict, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A tap FinBoy didn't create never reaches processing; the call itself is still read."""
+    with caplog.at_level(logging.WARNING, logger="finboy.services.whatsapp.events"):
+        questions, _ = parse_events(webhook(message), config)
+    assert questions == []
+    assert [record.msg for record in caplog.records] == ["whatsapp.webhook_item_skipped"]
 
 
 def test_a_list_row_carries_only_our_id_like_a_button(config: ChannelConfig) -> None:
@@ -91,16 +97,16 @@ def test_a_list_row_carries_only_our_id_like_a_button(config: ChannelConfig) -> 
         config,
     )
     assert tapped[0].kind == "button" and tapped[0].button_id == row and tapped[0].text == ""
-    with pytest.raises(InvalidWebhook):
-        parse_events(
-            webhook(
-                {
-                    "type": "interactive",
-                    "interactive": {"type": "list_reply", "list_reply": {"id": "not-ours"}},
-                }
-            ),
-            config,
-        )
+    foreign, _ = parse_events(
+        webhook(
+            {
+                "type": "interactive",
+                "interactive": {"type": "list_reply", "list_reply": {"id": "not-ours"}},
+            }
+        ),
+        config,
+    )
+    assert foreign == []
 
 
 def test_flow_replies_are_acknowledged_without_acting(config: ChannelConfig) -> None:
