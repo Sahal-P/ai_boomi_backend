@@ -52,7 +52,11 @@ def conversation(shown: int, confirmed: int) -> SimpleNamespace:
     session = MagicMock()
     session.scalar.side_effect = [shown, confirmed]
     return SimpleNamespace(
-        session=session, binding=SimpleNamespace(user_id=uuid4()), words=malayalam
+        session=session,
+        binding=SimpleNamespace(user_id=uuid4()),
+        words=malayalam,
+        self_serve=True,
+        settings=SimpleNamespace(billing_enabled=False, billing_checkout_enabled=False),
     )
 
 
