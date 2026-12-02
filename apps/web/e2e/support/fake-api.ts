@@ -386,7 +386,7 @@ export class FakeFinBoyApi {
     if (path === "/api/v1/billing/link" || path === "/api/v1/billing/link/checkout") {
       const language = LINKS[String(body.token ?? "")];
       if (!language) return envelope(410, "link_expired");
-      return path.endsWith("/checkout") ? this.checkout(plan, body) : ok({ language, plan, whatsapp_number: "919000000099" });
+      return path.endsWith("/checkout") ? this.checkout(plan, body) : ok({ language, plan, whatsapp_number: "919000000099", can_prefill_whatsapp: this.signedIn });
     }
     if (path === "/api/v1/billing/checkout" && method === "POST") return this.checkout(plan, body);
     if (path === "/api/v1/billing/receipt" && method === "POST") {
@@ -417,6 +417,7 @@ export class FakeFinBoyApi {
     return { status: 200, body: {
       checkout_id: id, key_id: "rzp_test_synthetic", subscription_id: "sub_synthetic",
       first_charge_at: plan.trial_ends_at,
+      prefill_contact: this.signedIn && body.prefill_whatsapp === true ? "+919000000071" : null,
     } };
   }
 

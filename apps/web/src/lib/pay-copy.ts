@@ -22,6 +22,7 @@ export type PayWords = {
   next: (date: string) => string;
   pay: string;
   opening: string;
+  prefillWhatsApp: string;
   secure: string;
   autopay: string;
   unavailable: string;
@@ -66,6 +67,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     next: (date) => `Your next month starts on ${date}, when this one ends.`,
     pay: "Pay and Continue",
     opening: "Opening Razorpay…",
+    prefillWhatsApp: "Use my linked WhatsApp number at Razorpay checkout",
     secure: "Secure payment with Razorpay.",
     autopay: "Renews monthly. Cancel any time.",
     unavailable: "New subscriptions are temporarily unavailable.",
@@ -108,6 +110,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     next: (date) => `आपका अगला महीना ${date} से शुरू होगा, जब यह ख़त्म होगा।`,
     pay: "भुगतान कर आगे बढ़ें",
     opening: "Razorpay खुल रहा है…",
+    prefillWhatsApp: "Razorpay चेकआउट पर मेरा लिंक किया हुआ WhatsApp नंबर इस्तेमाल करें",
     secure: "Razorpay से सुरक्षित भुगतान।",
     autopay: "हर महीने नवीनीकरण होगा। कभी भी बंद करें।",
     unavailable: "नए सब्सक्रिप्शन अभी उपलब्ध नहीं हैं।",
@@ -150,6 +153,7 @@ export const PAY_WORDS: Record<PayLanguage, PayWords> = {
     next: (date) => `നിങ്ങളുടെ അടുത്ത മാസം ${date}-ന് തുടങ്ങും, ഇത് തീരുമ്പോൾ.`,
     pay: "പണമടച്ച് തുടരൂ",
     opening: "Razorpay തുറക്കുന്നു…",
+    prefillWhatsApp: "Razorpay ചെക്കൗട്ടിൽ എന്റെ ലിങ്ക് ചെയ്ത WhatsApp നമ്പർ ഉപയോഗിക്കുക",
     secure: "Razorpay വഴിയുള്ള സുരക്ഷിത പേയ്മെന്റ്.",
     autopay: "മാസംതോറും പുതുക്കും. എപ്പോൾ വേണമെങ്കിലും നിർത്താം.",
     unavailable: "പുതിയ സബ്സ്ക്രിപ്ഷനുകൾ ഇപ്പോൾ ലഭ്യമല്ല.",

@@ -78,3 +78,22 @@ def stored(session: Session, settings: Settings, user_id: UUID) -> Contact:
     )
     phone = clean_phone(_open(key, sender) or "") if sender is not None else None
     return Contact(email, phone, phone_from_whatsapp=phone is not None)
+
+
+def linked_whatsapp_number(session: Session, settings: Settings, user_id: UUID) -> str | None:
+    """Return an E.164 contact only for an enabled, confirmed WhatsApp binding."""
+    if settings.token_encryption_key is None:
+        return None
+    encrypted = session.scalar(
+        select(WhatsAppBinding.encrypted_sender)
+        .where(
+            WhatsAppBinding.user_id == user_id,
+            WhatsAppBinding.enabled.is_(True),
+            WhatsAppBinding.consented_at.is_not(None),
+            WhatsAppBinding.encrypted_sender.is_not(None),
+        )
+        .order_by(WhatsAppBinding.last_inbound_at.desc().nulls_last(), WhatsAppBinding.id)
+        .limit(1)
+    )
+    digits = _open(_key(settings), encrypted)
+    return "+" + digits if digits and re.fullmatch(r"[1-9][0-9]{6,14}", digits) else None

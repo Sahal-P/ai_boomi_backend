@@ -275,3 +275,44 @@ def test_expired_diary_resumes_after_a_captured_invoice(cleanup) -> None:
         session.commit()
     (saved,) = phone.say("milk 200")
     assert saved["text"].startswith("✅ Saved")
+
+
+def test_checkout_prefill_requires_the_matching_signed_in_household(cleanup, monkeypatch) -> None:
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={
+            "billing_checkout_enabled": True,
+            "razorpay_key_id": "rzp_test_checkout",
+        }
+    )
+    phone = joined(pg, settings, config, FIRST, days_ago=2)
+    other = joined(pg, settings, config, SECOND, days_ago=2)
+    with pg() as session:
+        user = session.get(User, phone.household())
+        pay_token = links.token(settings, user.id, user.session_epoch, "en")
+    checkout_view = {
+        "id": uuid4(),
+        "subscription_id": "sub_checkout",
+        "first_charge_at": None,
+    }
+    monkeypatch.setattr(checkout, "start", lambda *args, **kwargs: SimpleNamespace(**checkout_view))
+    url = "/api/v1/billing/link"
+    consent = {"token": pay_token, "provider": "razorpay", "prefill_whatsapp": True}
+    with TestClient(create_app(settings)) as anonymous:
+        assert (
+            anonymous.post(url, json={"token": pay_token}).json()["can_prefill_whatsapp"] is False
+        )
+        assert anonymous.post(url + "/checkout", json=consent).json()["prefill_contact"] is None
+    with TestClient(create_app(settings)) as wrong:
+        sign_in_with_whatsapp(wrong, other)
+        assert wrong.post("/api/v1/auth/whatsapp/complete").status_code == 200
+        assert wrong.post(url + "/checkout", json=consent).json()["prefill_contact"] is None
+    with TestClient(create_app(settings)) as matching:
+        sign_in_with_whatsapp(matching, phone)
+        assert matching.post("/api/v1/auth/whatsapp/complete").status_code == 200
+        assert matching.post(url, json={"token": pay_token}).json()["can_prefill_whatsapp"] is True
+        declined = {**consent, "prefill_whatsapp": False}
+        assert matching.post(url + "/checkout", json=declined).json()["prefill_contact"] is None
+        result = matching.post(url + "/checkout", json=consent)
+        assert result.json()["prefill_contact"] == "+" + FIRST
+        assert "no-store" in result.headers["Cache-Control"]

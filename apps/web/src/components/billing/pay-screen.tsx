@@ -69,6 +69,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const [link, setLink] = useState<PayLink | null>(null);
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [useWhatsApp, setUseWhatsApp] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
   const words = PAY_WORDS[language];
@@ -97,7 +98,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     setProblem(null);
     try {
       await loadRazorpay();
-      const checkout = await startLinkCheckout(token);
+      const checkout = await startLinkCheckout(token, useWhatsApp);
       const authorization = await openRazorpay(checkout);
       if (!authorization) return;
       try {
@@ -199,6 +200,18 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                       ? words.trial(payDate(until, language))
                       : words.next(payDate(until, language))}
                   </p>
+                )}
+                {link?.can_prefill_whatsapp && (
+                  <label className="flex items-start gap-2 text-sm text-sunflower-ink">
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={useWhatsApp}
+                      disabled={busy}
+                      onChange={(event) => setUseWhatsApp(event.target.checked)}
+                    />
+                    {words.prefillWhatsApp}
+                  </label>
                 )}
                 {problem && <ProblemNotice problem={problem} />}
                 <Button type="submit" size="lg" className="w-full" disabled={busy}>

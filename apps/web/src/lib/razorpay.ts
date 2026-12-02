@@ -6,6 +6,7 @@ type RazorpayOptions = {
   name: string;
   image: string;
   description: string;
+  prefill?: { contact: string };
   theme: { color: string };
   handler: (response: Omit<Confirmation, "checkout_id">) => void;
   modal: { ondismiss: () => void };
@@ -53,6 +54,7 @@ export async function openRazorpay(checkout: Checkout): Promise<Confirmation | n
       name: "FinBoy",
       image: new URL("/brand/finboy-icon-192.png", window.location.origin).href,
       description: "FinBoy Premium · ₹99/month",
+      ...(checkout.prefill_contact ? { prefill: { contact: checkout.prefill_contact } } : {}),
       theme: { color: "#fed234" },
       handler: (response) => resolve({ ...response, checkout_id: checkout.checkout_id }),
       modal: { ondismiss: () => resolve(null) },

@@ -12,12 +12,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 from starlette.exceptions import HTTPException
 
-from finboy.api.deps import DB, CurrentUser
+from finboy.api.deps import DB, CurrentUser, current_user_id
 from finboy.core.config import Settings
 from finboy.core.errors import AccessError
 from finboy.core.languages import Language
 from finboy.db.models.billing import BillingPayment, RazorpayEnrollment, Subscription
-from finboy.services.billing import checkout, links, mandates, razorpay
+from finboy.services.billing import checkout, contact, links, mandates, razorpay
 from finboy.services.billing.views import PlanView, plan_view
 
 logger = logging.getLogger(__name__)
@@ -33,7 +33,7 @@ class LinkInput(BaseModel):
 
 
 class LinkStartInput(StartInput, LinkInput):
-    pass
+    prefill_whatsapp: bool = False
 
 
 class Confirmation(BaseModel):
@@ -52,6 +52,7 @@ class CheckoutView(BaseModel):
     key_id: str
     subscription_id: str
     first_charge_at: datetime | None
+    prefill_contact: str | None = None
 
 
 class ReceiptInput(BaseModel):
@@ -86,6 +87,7 @@ class LinkView(BaseModel):
     plan: PlanView
     # FinBoy's public WhatsApp number, for "Back to WhatsApp".
     whatsapp_number: str | None
+    can_prefill_whatsapp: bool = False
 
 
 def _settings(request: Request) -> Settings:
@@ -120,22 +122,43 @@ def start_checkout(
     return _started(session, _settings(request), user_id, "web")
 
 
+def _signed_household(request: Request, session: Session) -> UUID | None:
+    if getattr(request.state, "claim", None) is None:
+        return None
+    try:
+        return current_user_id(request, session)
+    except AccessError:
+        return None
+
+
 @router.post("/billing/link")
 def link_view(body: LinkInput, request: Request, session: DB) -> LinkView:
     settings = _settings(request)
+    signed = _signed_household(request, session)
     holder = links.read(session, settings, body.token)
     return LinkView(
         language=holder.language,
         plan=_plan(session, settings, holder.user_id),
         whatsapp_number=settings.whatsapp_public_number,
+        can_prefill_whatsapp=signed == holder.user_id
+        and contact.linked_whatsapp_number(session, settings, holder.user_id) is not None,
     )
 
 
 @router.post("/billing/link/checkout")
 def link_checkout(body: LinkStartInput, request: Request, session: DB) -> CheckoutView:
     settings = _settings(request)
+    signed = _signed_household(request, session) if body.prefill_whatsapp else None
     holder = links.read(session, settings, body.token, lock=True)
-    return _started(session, settings, holder.user_id, "link")
+    # A payment link is transferable. Prefill requires the matching household session as well.
+    phone = (
+        contact.linked_whatsapp_number(session, settings, holder.user_id)
+        if signed == holder.user_id
+        else None
+    )
+    result = _started(session, settings, holder.user_id, "link")
+    result.prefill_contact = phone
+    return result
 
 
 def _receipt(session: Session, enrollment: RazorpayEnrollment) -> ReceiptView:

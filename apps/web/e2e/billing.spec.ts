@@ -17,6 +17,9 @@ async function interceptRazorpay(page: Page, dismiss = false) {
       window.Razorpay = class {
         constructor(options) { this.options = options; }
         open() {
+          if (this.options.prefill?.contact) {
+            document.documentElement.dataset.razorpayTestContact = this.options.prefill.contact;
+          }
           if (${dismiss}) {
             this.options.modal.ondismiss();
             return;
@@ -258,6 +261,7 @@ test.describe("a WhatsApp pay link", () => {
     await expect(page.locator("main")).toHaveAttribute("lang", "hi");
     await expect(page).toHaveURL(/\/pay$/);
     await expect(page.getByText("/ महीना")).toBeVisible();
+    await expect(page.getByRole("checkbox")).toHaveCount(0);
     api.receipt = "scheduled";
     await page.getByRole("button", { name: "भुगतान कर आगे बढ़ें" }).click();
     await expect(page).toHaveURL(/\/pay\?payment=/);
@@ -288,6 +292,24 @@ test.describe("a WhatsApp pay link", () => {
       "href",
       "https://wa.me/919000000099?text=Premium",
     );
+  });
+});
+
+test.describe("signed-in WhatsApp checkout", () => {
+  test.use({ scenario: { authRequired: true, signedIn: true, plan: "trial" } });
+
+  test("the linked mobile number is editable and prefilled only after opt-in", async ({ page, api }) => {
+    await interceptRazorpay(page);
+    await page.goto("/pay#en-link");
+    const consent = page.getByRole("checkbox", { name: "Use my linked WhatsApp number at Razorpay checkout" });
+    await expect(consent).toBeVisible();
+    await expect(consent).not.toBeChecked();
+    await consent.check();
+    await page.getByRole("button", { name: "Pay and Continue" }).click();
+    await expect(page).toHaveURL(/\/pay\?payment=/);
+    await expect(page.locator("html")).toHaveAttribute("data-razorpay-test-contact", "+919000000071");
+    expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
+      .toEqual({ token: "en-link", provider: "razorpay", prefill_whatsapp: true });
   });
 });
 

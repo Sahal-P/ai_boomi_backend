@@ -22,6 +22,7 @@ const checkoutSchema = z.object({
   key_id: z.string().regex(/^rzp_(test|live)_[A-Za-z0-9]+$/),
   subscription_id: z.string().regex(/^sub_[A-Za-z0-9]{1,40}$/),
   first_charge_at: instant.nullable(),
+  prefill_contact: z.string().regex(/^\+[1-9]\d{6,14}$/).nullish(),
 });
 export type Checkout = z.infer<typeof checkoutSchema>;
 
@@ -48,6 +49,7 @@ export type Payment = z.infer<typeof paymentSchema>;
 
 const linkSchema = z.object({
   language: z.enum(["en", "hi", "ml"]),
+  can_prefill_whatsapp: z.boolean().optional(),
   plan: planSchema,
   whatsapp_number: z
     .string()
@@ -88,8 +90,8 @@ export const cancelAutopay = () =>
 export const getPayLink = (token: string, signal?: AbortSignal) =>
   requestJson("/api/v1/billing/link", linkSchema, { method: "POST", ...jsonBody({ token }), signal });
 
-export const startLinkCheckout = (token: string) =>
+export const startLinkCheckout = (token: string, prefillWhatsApp = false) =>
   requestJson("/api/v1/billing/link/checkout", checkoutSchema, {
     method: "POST",
-    ...jsonBody({ token, provider: "razorpay" }),
+    ...jsonBody({ token, provider: "razorpay", ...(prefillWhatsApp ? { prefill_whatsapp: true } : {}) }),
   });
