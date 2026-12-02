@@ -269,7 +269,7 @@ test.describe("a WhatsApp pay link", () => {
   test("speaks Malayalam, and says plainly when a link has expired", async ({ page }) => {
     await page.goto("/pay#ml-link");
     await expect(page.locator("main")).toHaveAttribute("lang", "ml");
-    await expect(page.getByRole("button", { name: "AutoPay സജ്ജമാക്കൂ · ₹99/മാസം" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "പണമടച്ച് തുടരൂ" })).toBeVisible();
     // A second link in the same tab changes only the fragment: the page starts again for it.
     await page.goto("/pay#old-link");
     // The language is unknown once a link has expired, so the message comes in all three.
