@@ -203,7 +203,8 @@ def test_questions_use_the_shared_assistant_in_hindi_with_voice(household, monke
     )
     monkeypatch.setattr(pilot.assistant, "answer_question", ask)
     transcribe = MagicMock(
-        return_value=Transcript(transcript="कितना खर्च हुआ?", detected_language="hi")
+        # A plain "कितना खर्च हुआ?" is a total, answered from the engine (tests/pilot/test_totals.py).
+        return_value=Transcript(transcript="खाने पर कितना खर्च हुआ?", detected_language="hi")
     )
     monkeypatch.setattr(pilot.speech, "transcribe_audio", transcribe)
     assert household.say("", kind="audio") is None

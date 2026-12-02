@@ -383,6 +383,74 @@ def today(*, income: int, outflow: int, count: int, top: list[tuple[str, int]]) 
     return "\n".join(lines), f"ഇന്ന് {spoken_money(outflow, 'ml')} പോയി."
 
 
+def totals(
+    *, today: int, week: int, month: int, income: int, top: list[tuple[str, int]]
+) -> tuple[str, str]:
+    """ "ആകെ", "എത്ര ചെലവായി": ഇന്ന്, ഈ ആഴ്ച, ഈ മാസം ഒരുമിച്ച് (docs/totals-round)."""
+    lines = [
+        "📒 ഇതുവരെയുള്ള ആകെ ചെലവ്",
+        f"💸 ഇന്ന് {money(today)} · ഈ ആഴ്ച {money(week)} · ഈ മാസം {money(month)}",
+    ]
+    if income:
+        lines.append(f"💰 ഈ മാസം വന്നത്: {money(income)}")
+    if top:
+        lines.append("🏷️ ഈ മാസം കൂടുതൽ: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
+    return "\n".join(lines), f"ഈ മാസം {spoken_money(month, 'ml')} പോയി."
+
+
+def span_totals(
+    *, title: str, spent: int, count: int, income: int, top: list[tuple[str, int]]
+) -> tuple[str, str]:
+    lines = [f"📒 {title} — കണക്ക്", f"💸 പോയത്: {money(spent)} · {count} എണ്ണം"]
+    if income:
+        lines.append(f"💰 വന്നത്: {money(income)}")
+    if top:
+        lines.append("🏷️ കൂടുതൽ: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
+    return "\n".join(lines), f"{title}: {spoken_money(spent, 'ml')} പോയി."
+
+
+def balance(
+    *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
+) -> tuple[str, str]:
+    when = f"{title} കാലയളവിൽ" if title else "ഈ മാസം"
+    if budget is not None:
+        left = budget.limit_minor - budget.spent_minor
+        if left >= 0:
+            return (
+                f"🎯 ഈ മാസത്തെ ബജറ്റ് {money(budget.limit_minor)}: ബാക്കി {money(left)}\n"
+                f"💸 ചെലവ്: {money(budget.spent_minor)}",
+                f"ഈ മാസത്തെ ബജറ്റിൽ {spoken_money(left, 'ml')} ബാക്കിയുണ്ട്.",
+            )
+        return (
+            f"⚠️ ഈ മാസത്തെ ബജറ്റ് {money(budget.limit_minor)}: {money(-left)} കവിഞ്ഞു\n"
+            f"💸 ചെലവ്: {money(budget.spent_minor)}",
+            f"ഈ മാസത്തെ ബജറ്റ് {spoken_money(-left, 'ml')} കവിഞ്ഞു.",
+        )
+    if income <= 0:
+        return (
+            f"🧮 {when} വരവ് ഒന്നും ചേർത്തിട്ടില്ല, അതുകൊണ്ട് ബാക്കി കണക്കാക്കാൻ പറ്റില്ല.\n"
+            f"💸 ഇതുവരെ ചെലവ്: {money(spent)}\n"
+            'വരവ് ഇങ്ങനെ ചേർക്കാം: "ശമ്പളം 30000"',
+            f"ഇതുവരെ {spoken_money(spent, 'ml')} ചെലവായി.",
+        )
+    left = income - spent
+    if left >= 0:
+        head, spoken = f"🧮 {when} ബാക്കി: {money(left)}", f"{when} {spoken_money(left, 'ml')} ബാക്കി."
+    else:
+        head = f"⚠️ {when} വന്നതിനേക്കാൾ {money(-left)} കൂടുതൽ പോയി"
+        spoken = f"വന്നതിനേക്കാൾ {spoken_money(-left, 'ml')} കൂടുതൽ പോയി."
+    return (
+        f"{head}\n💰 വന്നത് {money(income)} · 💸 പോയത് {money(spent)}\n"
+        "ഇത് FinBoy-യിലെ കണക്കിൽ നിന്നാണ്, ബാങ്ക് ബാലൻസ് അല്ല.",
+        spoken,
+    )
+
+
+def day_line(total: int, count: int, top: tuple[str, int] | None) -> str:
+    line = f"📊 ഇന്ന് ഇതുവരെ: {count} കാര്യങ്ങൾക്ക് {money(total)}."
+    return line + (f" കൂടുതൽ {label(top[0])}: {money(top[1])}." if top else "")
+
+
 MONTH_EMPTY = (
     "ഈ മാസം ഇതുവരെ ഒന്നും ചേർത്തിട്ടില്ല.\nഅയച്ചാൽ മതി, ഇങ്ങനെ:\n"
     '✍️ "ചായ 20, ഓട്ടോ 50"\n🎤 "പാൽക്കാരന് 500 കൊടുത്തു"\n📸 ബില്ലിന്റെ ഫോട്ടോ'

@@ -3,6 +3,7 @@
 import re
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
 from finboy.core.languages import DisplayStyle, Language
 from finboy.services.assistant.intent import normalized
@@ -37,6 +38,15 @@ def resolve_style(text: str, requested: DisplayStyle) -> tuple[str, Language]:
     ):
         return "hinglish", "hi"
     return "en", "en"
+
+
+def display_language(style: str) -> Literal["en", "hi", "ml"]:
+    """The language an answer is shown in: Hinglish reads as Hindi, Manglish as Malayalam."""
+    return "hi" if style in {"hi", "hinglish"} else "ml" if style in {"ml", "manglish"} else "en"
+
+
+def display_script(style: str) -> Literal["Latn", "Deva", "Mlym"]:
+    return "Deva" if style == "hi" else "Mlym" if style == "ml" else "Latn"
 
 
 def indian_digits(value: int) -> str:

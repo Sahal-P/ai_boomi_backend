@@ -4,13 +4,20 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
+from finboy.core.clock import today_ist
 from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.core.languages import DisplayStyle
+from finboy.services.assistant import totals
 from finboy.services.assistant.facts import financial_facts
 from finboy.services.assistant.intent import parse_intent
 from finboy.services.assistant.labels import local_label, warning_labels
-from finboy.services.assistant.language import normalize_speech, resolve_style
+from finboy.services.assistant.language import (
+    display_language,
+    display_script,
+    normalize_speech,
+    resolve_style,
+)
 from finboy.services.assistant.models import (
     AskRequest,
     AssistantAnswer,
@@ -37,6 +44,17 @@ def answer_question(
     if not request.text.strip():
         raise ValueError("A question is required")
     style, language = resolve_style(request.text, request.display_style)
+    question = totals.asked(request.text, today_ist())
+    if question is not None:
+        # Totals and balance come straight from the engine, with no model (docs/totals-round).
+        return totals.answer(
+            totals.Engine(session, user_id),
+            session=session,
+            user_id=user_id,
+            question=question,
+            style=style,
+            language=language,
+        )
     parsed = parse_intent(
         request.text,
         settings,
@@ -222,12 +240,8 @@ def answer_question(
         )
         if summary
         else None,
-        display_language="hi"
-        if style in {"hi", "hinglish"}
-        else "ml"
-        if style in {"ml", "manglish"}
-        else "en",
-        display_script="Deva" if style == "hi" else "Mlym" if style == "ml" else "Latn",
+        display_language=display_language(style),
+        display_script=display_script(style),
         evidence_total=evidence_total,
         evidence_sampled=evidence_total > len(evidence),
         warning_labels=warning_labels(warnings, style),

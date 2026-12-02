@@ -702,5 +702,123 @@
         "savings_goal"
       ]
     }
+  },
+  {
+    "id": "en-total-overview",
+    "language": "en",
+    "turns": [
+      "total"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹18,420.50",
+        "₹30,000"
+      ]
+    }
+  },
+  {
+    "id": "hi-total-overview",
+    "language": "hi",
+    "turns": [
+      "कितना खर्च हुआ"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹18,420.50"
+      ]
+    }
+  },
+  {
+    "id": "hinglish-total-overview",
+    "language": "hinglish",
+    "turns": [
+      "kitna kharch hua"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹18,420.50"
+      ]
+    }
+  },
+  {
+    "id": "ml-total-overview",
+    "language": "ml",
+    "turns": [
+      "ആകെ എത്ര ചെലവായി?"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹18,420.50"
+      ]
+    }
+  },
+  {
+    "id": "manglish-total-overview",
+    "language": "manglish",
+    "turns": [
+      "ithuvare ethra"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹18,420.50"
+      ]
+    }
+  },
+  {
+    "id": "hi-total-last-week",
+    "language": "hi",
+    "turns": [
+      "पिछले हफ्ते कितना खर्च हुआ"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹18,420.50"
+      ]
+    }
+  },
+  {
+    "id": "en-balance",
+    "language": "en",
+    "turns": [
+      "what's my balance?"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹11,579.50"
+      ]
+    }
+  },
+  {
+    "id": "hi-balance",
+    "language": "hi",
+    "turns": [
+      "बाकी कितना है"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹11,579.50"
+      ]
+    }
+  },
+  {
+    "id": "ml-balance",
+    "language": "ml",
+    "turns": [
+      "ബാക്കി എത്ര?"
+    ],
+    "expect": {
+      "policy": "answer",
+      "figures": [
+        "₹11,579.50"
+      ]
+    }
   }
 ]

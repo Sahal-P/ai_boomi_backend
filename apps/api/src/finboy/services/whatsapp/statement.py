@@ -46,6 +46,12 @@ CHECKUPS: dict[str, Checkup] = {"today": "today", "week": "week", "month": "mont
 PAYMENTS: dict[str, Literal["spent", "received"]] = {"spent": "spent", "received": "received"}
 MODES: dict[str, Literal["cash", "upi"]] = {"cash": "cash", "upi": "upi"}
 MAX_ITEMS = 10
+# Where a list of items breaks: a new line, ";", a comma that is not inside an amount ("1,200"),
+# "and" in English, Hindi or Hinglish, Malayalam "പിന്നെ", or "ഉം" right after an amount.
+JOINS = re.compile(
+    r"\n|;|(?<!\d),|,(?!\d)|(?<=\d)\s*-?\s*ഉം(?!\w)|\s+(?:and|&|और|aur|പിന്നെ|pinne)\s+",
+    re.IGNORECASE,
+)
 # A pasted bank SMS: long digit runs (accounts, UPI references, phone numbers) and masked account
 # or card numbers never reach the model, a prompt or a log.
 LONG_NUMBER = re.compile(r"(?<![\d,])\d{9,}(?!\d)")
@@ -93,11 +99,13 @@ type:
 - question: they ask about their money (कितना, क्या, बताओ, how much, what, എത്ര, എന്ത്, "?").
 - unclear: anything else, including greetings.
 
-A message may list several payments, like "chai 20, auto 50, lunch 120" or one per line: put
-the first in the main fields and each further one in more (at most 9), each with its own
-amount_phrase; otherwise more is null. Several dues ("rent 5000 on 1st, school fee 2000 on 10th")
-are listed the same way: each further due goes in more with type due and its own day_phrase
-and due_label. A pasted bank or UPI SMS is spent when money was
+A message may list several payments, like "chai 20, auto 50, lunch 120", "fish 400 and
+vegetables 150", "मछली 400 और सब्ज़ी 150", "മീൻ 400ഉം പച്ചക്കറി 150ഉം", "ചായ 20 പിന്നെ ബിസ്കറ്റ് 10"
+or one per line: put the first in the main fields and each further one in more (at most 9), each
+with its own amount_phrase; otherwise more is null. Each amount belongs to one payment only:
+"2 chai 40" is one payment of 40 (2 is how many). Several dues ("rent 5000 on 1st, school fee
+2000 on 10th") are listed the same way: each further due goes in more with type due and its own
+day_phrase and due_label. A pasted bank or UPI SMS is spent when money was
 debited, sent or paid and received when it was credited; its amount is the debited or credited
 amount, never the available balance. [number] and [account] hide numbers: never copy them.
 
@@ -290,8 +298,34 @@ def _amount_phrase(phrase: str | None, text: str) -> str | None:
     clean = _plain(phrase or "")
     if not clean:
         return None
-    pattern = rf"(?<![\w.]){re.escape(clean)}(?!\w|\.\d)"
-    return clean if re.search(pattern, _plain(text), re.IGNORECASE) else None
+    return clean if re.search(_amount_pattern(clean), _plain(text), re.IGNORECASE) else None
+
+
+def _amount_pattern(clean: str) -> str:
+    # A Malayalam "ഉം" (and) may follow an amount directly: "മീൻ 400ഉം പച്ചക്കറി 150ഉം".
+    return rf"(?<![\w.]){re.escape(clean)}(?:ഉം)?(?!\w|\.\d)"
+
+
+def _said_times(clean: str, text: str) -> int:
+    return len(re.findall(_amount_pattern(clean), _plain(text), re.IGNORECASE))
+
+
+def list_items(plain: str) -> list[tuple[str, int]] | None:
+    """A list of items, each part with exactly one amount and some words ("fish 400 and vegetables
+    150", "veg 100+200, fish 300"), or None when the message is not such a list. `plain` has its
+    dates blanked. A part without its own amount, or with two ("2 chai 40"), leaves the message
+    to the model's reading."""
+    parts = [part.strip() for part in JOINS.split(plain)]
+    parts = [part for part in parts if part]
+    if not 2 <= len(parts) <= MAX_ITEMS:
+        return None
+    found: list[tuple[str, int]] = []
+    for part in parts:
+        amount = parse_amount(part, entry=True)
+        if amount is None or not re.search(r"[^\W\d_]", part):
+            return None
+        found.append((part, amount))
+    return found
 
 
 def _phrase_amount(phrase: str) -> int | None:
@@ -351,19 +385,32 @@ def _ground(reading: StatementReading, text: str, today: date) -> Statement:
 
 
 def _ground_all(reading: StatementReading, text: str, today: date) -> list[Statement]:
-    """Every payment and due in the message. With several, each amount must be said for that
-    item: there is no whole-message fallback, and an item without its own amount is left out."""
-    if not reading.more or reading.type not in {"spent", "received", "due"}:
+    """Every payment and due in the message. A list the code can split keeps the code's amounts
+    (`list_items`). Otherwise each of several amounts must be said for its item: there is no
+    whole-message fallback, an item without its own amount is left out, and one amount the model
+    copied for two items counts once."""
+    if reading.type not in {"spent", "received", "due"}:
         return [_ground(reading, text, today)]
     plain = _without_dates(_without_dates(text, today, "past"), today, "future")
+    # Dues keep the model's reading: "chai 20, rent due 5000 on 1st" saves the tea and asks
+    # about the due on its own.
+    dues = any(item.type == "due" for item in [reading, *(reading.more or [])])
+    if not dues and not BANK_SMS.search(text) and (listed := list_items(plain)):
+        return _listed(reading, listed, text, today)
+    if not reading.more:
+        return [_ground(reading, text, today)]
     if has_sum(plain) and _whole_amount(plain) is not None:
         return [_ground(reading, text, today)]  # "100+300+190" split into its parts
     items: list[Statement] = []
+    copied: dict[str, int] = {}
     for item in [reading, *reading.more][:MAX_ITEMS]:
         phrase = _amount_phrase(item.amount_phrase, plain)
         amount = _phrase_amount(phrase) if phrase else None
-        if amount is None:
+        if phrase is None or amount is None:
             continue
+        copied[phrase] = copied.get(phrase, 0) + 1
+        if copied[phrase] > _said_times(phrase, plain):
+            continue  # "2 chai 40" is one tea, however often the model copied the 40
         if item.type == "due":
             when = dates.read_date(_literal(item.day_phrase, text), today, "future")
             items.append(
@@ -389,6 +436,44 @@ def _ground_all(reading: StatementReading, text: str, today: date) -> list[State
             )
         )
     return items or [Statement(reading.type)]
+
+
+def _listed(
+    reading: StatementReading, listed: list[tuple[str, int]], text: str, today: date
+) -> list[Statement]:
+    """Items the code split: the amounts are the code's. Each item's kind, name, category and day
+    come from the model's item whose amount phrase is in that part, when there is one."""
+    offered = [reading, *(reading.more or [])]
+    found: list[Statement] = []
+    for part, amount in listed:
+        match = next(
+            (
+                item
+                for item in offered
+                if item.type in {"spent", "received"}
+                and _amount_phrase(item.amount_phrase, part) is not None
+            ),
+            None,
+        )
+        if match is not None:
+            offered.remove(match)
+        found.append(
+            Statement(
+                match.type if match is not None else reading.type,  # type: ignore[arg-type]
+                amount,
+                counterparty=_name(match.counterparty, part) if match is not None else None,
+                mode=reading.mode,
+                day=_past_day(
+                    (match.day_phrase if match is not None else None) or reading.day_phrase,
+                    text,
+                    today,
+                ),
+                category=(match.category if match is not None else None)
+                or categories.named(part)
+                or "other",
+            )
+        )
+    return found
 
 
 def _remembering(reading: StatementReading, items: list[Statement]) -> list[Statement]:

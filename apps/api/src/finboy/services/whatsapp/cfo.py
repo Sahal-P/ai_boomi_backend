@@ -8,10 +8,12 @@ discipline, never on specific investments.
 
 import re
 from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from types import ModuleType
 from typing import TYPE_CHECKING
 
 from finboy.core.clock import today_ist
+from finboy.services.assistant import totals
 from finboy.services.money import budgets
 from finboy.services.money.engine import PeriodSpec, money_summary, upcoming_commitments
 from finboy.services.whatsapp import coach as coaching
@@ -41,11 +43,25 @@ MONTH = re.compile(
 
 
 def asked(text: str) -> Callable[[Conversation], str | None] | None:
-    """The check-up a whole message asks for, if it is one: "today", "this week", "this month"."""
+    """The check-up a whole message asks for, if it is one: "today", "this week", "this month",
+    or a total or balance question ("total", "ആകെ എത്ര", "कितना खर्च हुआ पिछले हफ्ते")."""
     for pattern, reply in ((TODAY, today), (WEEK, week), (MONTH, month)):
         if pattern.fullmatch(text):
             return reply
-    return None
+    day = today_ist()
+    question = totals.asked(text, day)
+    if question is None:
+        return None
+    if question.kind == "total" and question.period is not None:
+        # "aaj ka kharcha kitna hua", "total this week": that period's check-up already says it.
+        if question.period == PeriodSpec():
+            return month
+        named = (question.period.start_date, question.period.end_date)
+        if named == (day, day):
+            return today
+        if named == (day - timedelta(days=day.weekday()), day):
+            return week
+    return lambda conversation: total(conversation, question)
 
 
 def _reply(
@@ -159,6 +175,52 @@ def month(conversation: Conversation) -> str | None:
             text += "\n\n" + words.CHECKIN_ASK
     session.commit()
     return _reply(conversation, text, spoken, buttons)
+
+
+def total(conversation: Conversation, question: totals.TotalAsk) -> str | None:
+    """Totals and balance from the engine: free, with no model (docs/totals-round)."""
+    session, words = conversation.session, conversation.words
+    source = totals.Engine(session, conversation.binding.user_id)
+    if question.kind == "balance":
+        rest = totals.left(source, question.period)
+        session.rollback()  # release the snapshot lock before any network call
+        title = None if totals.this_month(question.period) else _title(words, rest.start, rest.end)
+        text, spoken = words.balance(
+            income=rest.income_minor, spent=rest.spent_minor, budget=rest.budget, title=title
+        )
+    elif question.period is None:
+        found = totals.overview(source, today_ist())
+        session.rollback()
+        if not (found.month_minor or found.week_minor or found.income_minor):
+            return _reply(conversation, words.MONTH_EMPTY, words.MONTH_EMPTY_SPEECH)
+        text, spoken = words.totals(
+            today=found.today_minor,
+            week=found.week_minor,
+            month=found.month_minor,
+            income=found.income_minor,
+            top=found.top,
+        )
+    else:
+        part = totals.span(source, question.period)
+        session.rollback()
+        text, spoken = words.span_totals(
+            title=_title(words, part.start, part.end),
+            spent=part.spent_minor,
+            count=part.count,
+            income=part.income_minor,
+            top=part.top,
+        )
+    return _reply(conversation, text, spoken)
+
+
+def _title(words: ModuleType, start: date, end: date) -> str:
+    """ "October 2026", "5 November" or "24 November – 30 November", in the household's words."""
+    months = words.MONTHS
+    if start == end:
+        return f"{start.day} {months[start.month - 1]}"
+    if start.day == 1 and (start.year, start.month) == (end.year, end.month):
+        return f"{months[start.month - 1]} {start.year}"
+    return f"{start.day} {months[start.month - 1]} – {end.day} {months[end.month - 1]}"
 
 
 # The same check-ups for a message d1-ultra recognised as one (statement.Statement.checkup).

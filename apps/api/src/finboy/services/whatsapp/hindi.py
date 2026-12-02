@@ -380,6 +380,74 @@ def today(*, income: int, outflow: int, count: int, top: list[tuple[str, int]]) 
     return "\n".join(lines), f"आज {spoken_money(outflow, 'hi')} गए।"
 
 
+def totals(
+    *, today: int, week: int, month: int, income: int, top: list[tuple[str, int]]
+) -> tuple[str, str]:
+    """ "कुल", "कितना खर्च हुआ": आज, इस हफ्ते और इस महीने का खर्च एक साथ (docs/totals-round)."""
+    lines = [
+        "📒 अब तक का कुल खर्च",
+        f"💸 आज {money(today)} · इस हफ्ते {money(week)} · इस महीने {money(month)}",
+    ]
+    if income:
+        lines.append(f"💰 इस महीने आए: {money(income)}")
+    if top:
+        lines.append("🏷️ इस महीने सबसे ज़्यादा: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
+    return "\n".join(lines), f"इस महीने {spoken_money(month, 'hi')} गए।"
+
+
+def span_totals(
+    *, title: str, spent: int, count: int, income: int, top: list[tuple[str, int]]
+) -> tuple[str, str]:
+    lines = [f"📒 {title} का हिसाब", f"💸 गए: {money(spent)} · {count} बातें"]
+    if income:
+        lines.append(f"💰 आए: {money(income)}")
+    if top:
+        lines.append("🏷️ सबसे ज़्यादा: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
+    return "\n".join(lines), f"{title} में {spoken_money(spent, 'hi')} गए।"
+
+
+def balance(
+    *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
+) -> tuple[str, str]:
+    when = f"{title} में" if title else "इस महीने"
+    if budget is not None:
+        left = budget.limit_minor - budget.spent_minor
+        if left >= 0:
+            return (
+                f"🎯 इस महीने बजट में बचे: {money(left)} ({money(budget.limit_minor)} में से)\n"
+                f"💸 खर्च: {money(budget.spent_minor)}",
+                f"इस महीने बजट में {spoken_money(left, 'hi')} बचे हैं।",
+            )
+        return (
+            f"⚠️ इस महीने का बजट {money(-left)} से पार\n"
+            f"💸 खर्च: {money(budget.spent_minor)} ({money(budget.limit_minor)} में से)",
+            f"इस महीने का बजट {spoken_money(-left, 'hi')} से पार हो गया।",
+        )
+    if income <= 0:
+        return (
+            f"🧮 {when} अभी कोई आमदनी नहीं लिखी, इसलिए बचे पैसे नहीं निकल सकते।\n"
+            f"💸 अब तक खर्च: {money(spent)}\n"
+            'आमदनी ऐसे जोड़ें: "तनख्वाह 30000"',
+            f"अब तक {spoken_money(spent, 'hi')} खर्च हुए।",
+        )
+    left = income - spent
+    if left >= 0:
+        head, spoken = f"🧮 {when} बचे: {money(left)}", f"{when} {spoken_money(left, 'hi')} बचे।"
+    else:
+        head = f"⚠️ {when} आए से {money(-left)} ज़्यादा गए"
+        spoken = f"आए से {spoken_money(-left, 'hi')} ज़्यादा गए।"
+    return (
+        f"{head}\n💰 आए {money(income)} · 💸 गए {money(spent)}\n"
+        "यह FinBoy में लिखे हिसाब से है, बैंक बैलेंस नहीं।",
+        spoken,
+    )
+
+
+def day_line(total: int, count: int, top: tuple[str, int] | None) -> str:
+    line = f"📊 आज अब तक: {count} चीज़ों पर {money(total)}।"
+    return line + (f" सबसे ज़्यादा {label(top[0])} पर: {money(top[1])}।" if top else "")
+
+
 MONTH_EMPTY = (
     "इस महीने अभी कुछ नहीं जुड़ा।\nबस भेज दीजिए, जैसे:\n"
     '✍️ "चाय 20, ऑटो 50"\n🎤 "दूधवाले को 500 दिए"\n📸 बिल की फ़ोटो'

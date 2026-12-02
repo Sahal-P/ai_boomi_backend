@@ -105,16 +105,17 @@ def test_a_figure_finboy_does_not_have_gets_one_correction(session, settings, to
 
 def test_still_unchecked_falls_back_to_the_rules(session, settings, toolbox, scripted, rules):
     scripted(reply("Save ₹9,999."), reply("Save ₹8,888."))
-    answer = ask(session, settings, toolbox, "How much did I spend?")
+    # A plain total is answered by code before the model (test_totals_and_balance_...).
+    answer = ask(session, settings, toolbox, "How much did I spend on food?")
     assert answer.display_text == "Rules answer" and answer.thread_id is not None
     assert rules[0]["rules_only"] is True
     saved = session.scalars(select(AdvisorMessage.text)).all()
-    assert saved == ["How much did I spend?", "Rules answer"]
+    assert saved == ["How much did I spend on food?", "Rules answer"]
 
 
 def test_an_unavailable_model_falls_back_to_the_rules(session, settings, toolbox, scripted, rules):
     scripted(ProviderUnavailable("assistant_unavailable"))
-    answer = ask(session, settings, toolbox, "How much did I spend this month?")
+    answer = ask(session, settings, toolbox, "How much did I spend on food this month?")
     assert answer.display_text == "Rules answer" and len(rules) == 1
 
 
@@ -127,6 +128,21 @@ def test_a_security_pick_is_declined_without_the_model(
     model = scripted()
     ask(session, settings, toolbox, question)
     assert model.calls == [] and rules[0]["rules_only"] is True
+
+
+@pytest.mark.parametrize(
+    "question", ["total", "ആകെ എത്ര ചെലവായി?", "कितना खर्च हुआ पिछले हफ्ते", "what's my balance"]
+)
+def test_totals_and_balance_are_answered_without_the_model(
+    session, settings, toolbox, scripted, rules, question
+):
+    model = scripted()
+    answer = ask(session, settings, toolbox, question)
+    assert model.calls == [] and rules == []
+    assert answer.intent in {"total_query", "balance_query"} and answer.thread_id is not None
+    # The figures come through the toolbox, like the advisor's own reads.
+    assert {"money_summary", "month_plan"} & set(toolbox.reads)
+    assert "₹" in answer.display_text
 
 
 def test_the_model_cannot_loop_on_tools_forever(session, settings, toolbox, scripted):

@@ -11,6 +11,7 @@ names cases by ID only.
 import argparse
 import json
 import sys
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from pathlib import Path
@@ -47,6 +48,13 @@ def check(case: Case) -> str | None:
             return "date"
     if "ask" in case and said.problem != case["ask"]:
         return "ask"
+    if "items" in case:
+        # A list: whatever the code splits must be the case's own amounts (SCRUM-13).
+        listed = statement.list_items(dates.strip(case["text"], said.spans))
+        wanted = sorted(item["amount"] for item in case["items"])
+        if listed is not None and sorted(amount for _, amount in listed) != wanted:
+            return "items"
+        return None
     amount = parse_amount(dates.strip(case["text"], said.spans), entry=True)
     if amount is not None and amount != case.get("amount"):
         return "amount"
@@ -61,6 +69,14 @@ def judge(case: Case, read: list[statement.Statement]) -> tuple[Verdict, str]:
         kinds = [*kinds, "unclear"]  # both go to the advisor
     if first.kind not in kinds:
         return "miss", f"kind {first.kind}"
+    if "items" in case:
+        # Several items: every amount saved must be one the case expects, each only once.
+        wanted = Counter((item["kind"], item["amount"]) for item in case["items"])
+        got = Counter((item.kind, item.amount_minor) for item in read)
+        if got == wanted:
+            return "ok", ""
+        saved = Counter({pair: count for pair, count in got.items() if pair[1] is not None})
+        return ("wrong" if saved - wanted else "miss"), "items"
     if first.kind in {"question", "unclear"}:
         return "ok", ""
     if first.amount_minor != case.get("amount"):

@@ -3,6 +3,37 @@
 from finboy.services.assistant.templates import CATEGORY_NAMES
 
 LABELS = {
+    # Totals and balance (docs/totals-round).
+    "spent_today": ("Spent today", "आज खर्च", "ഇന്നത്തെ ചെലവ്", "Aaj kharch", "Innathe chelavu"),
+    "spent_this_week": (
+        "Spent this week",
+        "इस हफ्ते खर्च",
+        "ഈ ആഴ്ചത്തെ ചെലവ്",
+        "Is hafte kharch",
+        "Ee aazhchathe chelavu",
+    ),
+    "spent_this_month": (
+        "Spent this month",
+        "इस महीने खर्च",
+        "ഈ മാസത്തെ ചെലവ്",
+        "Is mahine kharch",
+        "Ee maasathe chelavu",
+    ),
+    "income_this_month": (
+        "Money in this month",
+        "इस महीने आए",
+        "ഈ മാസം വന്നത്",
+        "Is mahine aaye",
+        "Ee maasam vannathu",
+    ),
+    "left_this_period": ("Left", "बचे", "ബാക്കി", "Bache", "Baakki"),
+    "budget_left": (
+        "Budget left",
+        "बजट में बचे",
+        "ബജറ്റിൽ ബാക്കി",
+        "Budget mein bache",
+        "Budgetil baakki",
+    ),
     "tracked_income_minor": (
         "Tracked income",
         "दर्ज आय",

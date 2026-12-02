@@ -426,3 +426,23 @@ for diary entries and the webhook, as documented there:
 One agent on feat/finboy-diary-accuracy; no migration, flag or dependency; `pnpm eval:diary` gates
 the reader. Nothing new is stored. Logs carry stages, codes and field paths, never message text,
 payees, amounts or phone numbers.
+
+## Totals and lists round — 1 December 2026
+
+From release ef0ad5a the human approved a plan for Jira SCRUM-36, 13, 28, 18 and 19, and chose:
+- a sign-up cap of 300 (done on 1 December);
+- an evening check-in offered once to new and existing households;
+- the weekly summary folded into Sunday's check-in;
+- check-ins paused after 7 unanswered sends.
+
+Round A, on feat/finboy-totals-lists, does three things:
+- it answers whole-message total and balance questions from the money engine with no model, on
+  WhatsApp and in Ask;
+- it splits lists of items in code;
+- it adds a once-a-day line after the third record of a day.
+
+`docs/totals-round/contract.md` supersedes "questions go to the advisor" and the several-item
+amount rule only as documented there. Backend only; no migration, flag or dependency; loopback
+8061/3061, disposable finboy_signup. Nothing new is stored, and logs carry outcomes and counts.
+Round B (the evening check-in, migration 0026) waits for Meta to approve `finboy_evening_checkin`
+and `finboy_weekly_summary`.

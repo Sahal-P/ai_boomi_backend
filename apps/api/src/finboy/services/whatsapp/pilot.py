@@ -12,7 +12,7 @@ message log of a household that agreed (docs/conversation-round/contract.md).
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from types import ModuleType
 from typing import Any, get_args
@@ -46,6 +46,7 @@ from finboy.services.ingestion import dates
 from finboy.services.ingestion.hindi_numbers import find_amounts, only_amount
 from finboy.services.ingestion.types import Category
 from finboy.services.money import budgets, merchants
+from finboy.services.money.engine import PeriodSpec, money_summary
 from finboy.services.money.models import Correction
 from finboy.services.speech import service as speech
 from finboy.services.speech.media import InvalidAudio
@@ -771,6 +772,7 @@ def saved_card(
         budget=budget,
     )
     text += _first_saved(conversation, cards=1, saved=1, length=len(prefix + text))
+    text += _day_line(conversation, made=1, length=len(prefix + text))
     session.commit()
     sent = conversation.send(
         prefix + text,
@@ -808,6 +810,41 @@ def _first_saved(conversation: Conversation, *, cards: int, saved: int, length: 
     line = "\n\n" + conversation.words.FIRST_SAVED
     if premium.can_offer(conversation) and premium.can_start(conversation):
         line += "\n" + conversation.words.AUTOPAY_HINT
+    # A card with buttons holds at most 1,024 characters.
+    return line if length + len(line) <= 1024 else ""
+
+
+def _day_line(conversation: Conversation, *, made: int, length: int) -> str:
+    """ "Today so far: ₹X on N things. Most on food: ₹Y." once a day, on the reply that brings the
+    household's records made today to three (docs/totals-round, SCRUM-64). Records count in any
+    status, so the count only grows: Undo and saving again can't show the line twice."""
+    session, user_id = conversation.session, conversation.binding.user_id
+    day = today_ist()
+    since = datetime.combine(day, time.min, IST).astimezone(UTC)
+    count = session.scalar(
+        select(func.count())
+        .select_from(Transaction)
+        .where(Transaction.user_id == user_id, Transaction.created_at >= since)
+    )
+    if made < 1 or not (count or 0) - made < 3 <= (count or 0):
+        return ""
+    summary = money_summary(
+        session, user_id=user_id, period=PeriodSpec(kind="range", start_date=day, end_date=day)
+    )
+    if not summary.outflow_transaction_count:
+        return ""
+    top = next(
+        (
+            (item.category, item.amount_minor)
+            for item in summary.categories
+            if item.amount_minor > 0 and item.category != "investments"
+        ),
+        None,
+    )
+    words = conversation.words
+    line = "\n\n" + words.day_line(
+        summary.confirmed_outflows_minor, summary.outflow_transaction_count, top
+    )
     # A card with buttons holds at most 1,024 characters.
     return line if length + len(line) <= 1024 else ""
 
@@ -1414,6 +1451,7 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
     text += _first_saved(
         conversation, cards=len(saved) + len(unsure), saved=len(saved), length=len(text)
     )
+    text += _day_line(conversation, made=len(saved) + len(unsure), length=len(text))
     session.commit()
     buttons = [(prompts.button(group, "fixone"), words.FIX_ONE)]
     if saved:

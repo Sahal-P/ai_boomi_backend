@@ -12,6 +12,35 @@ RECORDS_NOTE = "Based on email-derived and confirmed records. Your actual bank b
 # Each style shares the same engine facts, while speech always uses a native script.
 COPY: dict[str, dict[str, str]] = {
     "en": {
+        # Totals and balance (docs/totals-round): engine figures, no model.
+        "totals": (
+            "Spent today {today} · this week {week} · this month {month}. Money in this "
+            "month: {income}."
+        ),
+        "totals_span": "Spent in this period: {spent}. Money in: {income}.",
+        "totals_top": "Most this month:",
+        "totals_top_span": "Most on:",
+        "balance_left": (
+            "Left this month: {left} ({income} in, {spent} spent). This is from your records,"
+            " not your bank balance."
+        ),
+        "balance_short": (
+            "{short} more went out than came in this month ({income} in, {spent} spent). This"
+            " is from your records, not your bank balance."
+        ),
+        "balance_left_span": (
+            "Left in this period: {left} ({income} in, {spent} spent). This is from your "
+            "records, not your bank balance."
+        ),
+        "balance_short_span": (
+            "{short} more went out than came in during this period ({income} in, {spent} spent)."
+        ),
+        "balance_no_income": (
+            "No money in is recorded yet, so what's left can't be worked out. Spent so far: "
+            "{spent}."
+        ),
+        "budget_left": "This month's budget is {limit}: {left} left ({spent} spent).",
+        "budget_over": "This month's budget is {limit}: over by {over} ({spent} spent).",
         "spending_query": "Confirmed net spending in this period: {value}.",
         "category_spending": "Confirmed net spending for {category} in this period: {value}.",
         "income_query": "Tracked income in this period: {value}.",
@@ -69,6 +98,27 @@ COPY: dict[str, dict[str, str]] = {
         ),
     },
     "hi": {
+        # Totals and balance (docs/totals-round): engine figures, no model.
+        "totals": "आज खर्च {today} · इस हफ्ते {week} · इस महीने {month}। इस महीने आए: {income}।",
+        "totals_span": "इस अवधि में खर्च: {spent}। आए: {income}।",
+        "totals_top": "इस महीने सबसे ज़्यादा:",
+        "totals_top_span": "सबसे ज़्यादा:",
+        "balance_left": (
+            "इस महीने बचे: {left} ({income} आए, {spent} खर्च)। यह आपके दर्ज हिसाब से है, बैंक बैलेंस नहीं।"
+        ),
+        "balance_short": (
+            "इस महीने आए से {short} ज़्यादा खर्च हुए ({income} आए, {spent} खर्च)। यह आपके "
+            "दर्ज हिसाब से है, बैंक बैलेंस नहीं।"
+        ),
+        "balance_left_span": (
+            "इस अवधि में बचे: {left} ({income} आए, {spent} खर्च)। यह आपके दर्ज हिसाब से है, बैंक बैलेंस नहीं।"
+        ),
+        "balance_short_span": ("इस अवधि में आए से {short} ज़्यादा खर्च हुए ({income} आए, {spent} खर्च)।"),
+        "balance_no_income": (
+            "अभी कोई आमदनी दर्ज नहीं है, इसलिए बचे पैसे नहीं निकल सकते। अब तक खर्च: {spent}।"
+        ),
+        "budget_left": "इस महीने का बजट {limit}: {left} बचे ({spent} खर्च)।",
+        "budget_over": "इस महीने का बजट {limit}: {over} से पार ({spent} खर्च)।",
         "spending_query": "इस अवधि में पुष्टि किया गया शुद्ध खर्च: {value}।",
         "category_spending": "इस अवधि में {category} पर पुष्टि किया गया शुद्ध खर्च: {value}।",
         "income_query": "इस अवधि में दर्ज आय: {value}।",
@@ -121,6 +171,31 @@ COPY: dict[str, dict[str, str]] = {
         ),
     },
     "ml": {
+        # Totals and balance (docs/totals-round): engine figures, no model.
+        "totals": "ഇന്ന് ചെലവ് {today} · ഈ ആഴ്ച {week} · ഈ മാസം {month}. ഈ മാസം വന്നത്: {income}.",
+        "totals_span": "ഈ കാലയളവിലെ ചെലവ്: {spent}. വന്നത്: {income}.",
+        "totals_top": "ഈ മാസം കൂടുതൽ:",
+        "totals_top_span": "കൂടുതൽ:",
+        "balance_left": (
+            "ഈ മാസം ബാക്കി: {left} ({income} വന്നു, {spent} ചെലവായി). ഇത് നിങ്ങൾ ചേർത്ത "
+            "കണക്കിൽ നിന്നാണ്, ബാങ്ക് ബാലൻസ് അല്ല."
+        ),
+        "balance_short": (
+            "ഈ മാസം വന്നതിനേക്കാൾ {short} കൂടുതൽ ചെലവായി ({income} വന്നു, {spent} ചെലവായി). "
+            "ഇത് നിങ്ങൾ ചേർത്ത കണക്കിൽ നിന്നാണ്, ബാങ്ക് ബാലൻസ് അല്ല."
+        ),
+        "balance_left_span": (
+            "ഈ കാലയളവിൽ ബാക്കി: {left} ({income} വന്നു, {spent} ചെലവായി). ഇത് നിങ്ങൾ ചേർത്ത "
+            "കണക്കിൽ നിന്നാണ്, ബാങ്ക് ബാലൻസ് അല്ല."
+        ),
+        "balance_short_span": (
+            "ഈ കാലയളവിൽ വന്നതിനേക്കാൾ {short} കൂടുതൽ ചെലവായി ({income} വന്നു, {spent} ചെലവായി)."
+        ),
+        "balance_no_income": (
+            "വരവ് ഒന്നും ഇതുവരെ ചേർത്തിട്ടില്ല, അതുകൊണ്ട് ബാക്കി കണക്കാക്കാൻ പറ്റില്ല. ഇതുവരെ ചെലവ്: {spent}."
+        ),
+        "budget_left": "ഈ മാസത്തെ ബജറ്റ് {limit}: ബാക്കി {left} ({spent} ചെലവായി).",
+        "budget_over": "ഈ മാസത്തെ ബജറ്റ് {limit}: {over} കവിഞ്ഞു ({spent} ചെലവായി).",
         "spending_query": "ഈ കാലയളവിലെ സ്ഥിരീകരിച്ച അറ്റ ചെലവ്: {value}.",
         "category_spending": ("ഈ കാലയളവിൽ {category} എന്ന വിഭാഗത്തിലെ സ്ഥിരീകരിച്ച അറ്റ ചെലവ്: {value}."),
         "income_query": "ഈ കാലയളവിൽ രേഖപ്പെടുത്തിയ വരുമാനം: {value}.",
@@ -180,6 +255,34 @@ COPY: dict[str, dict[str, str]] = {
         ),
     },
     "hinglish": {
+        # Totals and balance (docs/totals-round): engine figures, no model.
+        "totals": (
+            "Aaj kharch {today} · is hafte {week} · is mahine {month}. Is mahine aaye: {income}."
+        ),
+        "totals_span": "Is period ka kharch: {spent}. Aaye: {income}.",
+        "totals_top": "Is mahine sabse zyada:",
+        "totals_top_span": "Sabse zyada:",
+        "balance_left": (
+            "Is mahine bache: {left} ({income} aaye, {spent} kharch). Yeh aapke darj hisaab "
+            "se hai, bank balance nahi."
+        ),
+        "balance_short": (
+            "Is mahine aaye se {short} zyada kharch hue ({income} aaye, {spent} kharch). Yeh "
+            "aapke darj hisaab se hai, bank balance nahi."
+        ),
+        "balance_left_span": (
+            "Is period mein bache: {left} ({income} aaye, {spent} kharch). Yeh aapke darj "
+            "hisaab se hai, bank balance nahi."
+        ),
+        "balance_short_span": (
+            "Is period mein aaye se {short} zyada kharch hue ({income} aaye, {spent} kharch)."
+        ),
+        "balance_no_income": (
+            "Abhi koi aamdani darj nahi hai, isliye bache paise nahi nikal sakte. Ab tak "
+            "kharch: {spent}."
+        ),
+        "budget_left": "Is mahine ka budget {limit}: {left} bache ({spent} kharch).",
+        "budget_over": "Is mahine ka budget {limit}: {over} se paar ({spent} kharch).",
         "spending_query": "Is period ka confirmed net kharch: {value}.",
         "category_spending": "Is period mein {category} ka confirmed net kharch: {value}.",
         "income_query": "Is period ki recorded income: {value}.",
@@ -232,6 +335,36 @@ COPY: dict[str, dict[str, str]] = {
         ),
     },
     "manglish": {
+        # Totals and balance (docs/totals-round): engine figures, no model.
+        "totals": (
+            "Innu chelavu {today} · ee aazhcha {week} · ee maasam {month}. Ee maasam "
+            "vannathu: {income}."
+        ),
+        "totals_span": "Ee periodile chelavu: {spent}. Vannathu: {income}.",
+        "totals_top": "Ee maasam kooduthal:",
+        "totals_top_span": "Kooduthal:",
+        "balance_left": (
+            "Ee maasam baakki: {left} ({income} vannu, {spent} chelavayi). Ithu ningal "
+            "chertha kanakkil ninnanu, bank balance alla."
+        ),
+        "balance_short": (
+            "Ee maasam vannathinekkal {short} kooduthal chelavayi ({income} vannu, {spent} "
+            "chelavayi). Ithu ningal chertha kanakkil ninnanu, bank balance alla."
+        ),
+        "balance_left_span": (
+            "Ee periodil baakki: {left} ({income} vannu, {spent} chelavayi). Ithu ningal "
+            "chertha kanakkil ninnanu, bank balance alla."
+        ),
+        "balance_short_span": (
+            "Ee periodil vannathinekkal {short} kooduthal chelavayi ({income} vannu, {spent} "
+            "chelavayi)."
+        ),
+        "balance_no_income": (
+            "Varavu onnum ithuvare cherthittilla, athukondu baakki kanakkakkan pattilla. "
+            "Ithuvare chelavu: {spent}."
+        ),
+        "budget_left": "Ee maasathe budget {limit}: baakki {left} ({spent} chelavayi).",
+        "budget_over": "Ee maasathe budget {limit}: {over} kavinju ({spent} chelavayi).",
         "spending_query": "Ee periodile confirmed net chelavu: {value}.",
         "category_spending": "Ee periodil {category} categoryile confirmed net chelavu: {value}.",
         "income_query": "Ee periodil record cheytha varumanam: {value}.",

@@ -691,6 +691,25 @@ This builds on "Missing amounts" above (`docs/diary-accuracy/contract.md`).
   - Events for another WhatsApp account or phone number are skipped the same way.
   - A body that isn't JSON or isn't a WhatsApp event still gets 400, and a bad signature 403.
 
+## Totals, lists and the day line (1 December 2026)
+
+This builds on "Diary accuracy" above (`docs/totals-round/contract.md`).
+
+- **Totals and balance.**
+  - A whole message such as "total", "ആകെ എത്ര", "कितना खर्च हुआ पिछले हफ्ते", "balance" or "ബാക്കി"
+    is answered from the money engine before the diary reader. It never calls a model and is free.
+  - With no period it shows today, this week and this month, money in and the top categories.
+  - A total for exactly today, this week or this month gets that check-up's reply.
+  - Balance is the overall budget left, or money in minus spending, never the bank balance.
+  - An amount, a category or a payee leaves the message to the diary or to Ask.
+- **Lists.**
+  - "fish 400 and vegetables 150", "tea powder 30, sugar 45", one per line,
+    "മീൻ 400ഉം പച്ചക്കറി 150ഉം" and "ചായ 20 പിന്നെ ബിസ്കറ്റ് 10" are split by code. Each part
+    holds one amount, and the code's amounts win.
+  - "2 chai 40" stays one entry, and "veg 100+200, fish 300" is two.
+- **The day line.** The reply that brings today's records to three adds "📊 Today so far: ₹X on N
+  things", once a day.
+
 ## Set up Premium from WhatsApp
 
 Eligible households see a short hint after their first saved entry. Sending `Premium` or

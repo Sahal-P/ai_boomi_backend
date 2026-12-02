@@ -545,5 +545,245 @@
   "id": "q-ml-january-spends",
   "text": "ജനുവരിയിലെ ചെലവ്",
   "kind": "question"
+ },
+ {
+  "id": "list-en-and",
+  "text": "fish 400 and vegetables 150",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 40000
+   },
+   {
+    "kind": "spent",
+    "amount": 15000
+   }
+  ]
+ },
+ {
+  "id": "list-en-comma",
+  "text": "tea powder 30, sugar 45",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 3000
+   },
+   {
+    "kind": "spent",
+    "amount": 4500
+   }
+  ]
+ },
+ {
+  "id": "list-en-lines",
+  "text": "milk 60\nbread 40\neggs 70",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 6000
+   },
+   {
+    "kind": "spent",
+    "amount": 4000
+   },
+   {
+    "kind": "spent",
+    "amount": 7000
+   }
+  ]
+ },
+ {
+  "id": "list-en-words",
+  "text": "auto fifty and lunch 120",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 5000
+   },
+   {
+    "kind": "spent",
+    "amount": 12000
+   }
+  ]
+ },
+ {
+  "id": "list-en-quantity",
+  "text": "2 chai 40",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 4000
+   }
+  ]
+ },
+ {
+  "id": "list-en-sum",
+  "text": "veg 100+200, fish 300",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 30000
+   },
+   {
+    "kind": "spent",
+    "amount": 30000
+   }
+  ]
+ },
+ {
+  "id": "list-en-thousands",
+  "text": "rent 1,200, food 300",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 120000
+   },
+   {
+    "kind": "spent",
+    "amount": 30000
+   }
+  ]
+ },
+ {
+  "id": "list-en-and-inside",
+  "text": "bread and butter 60, milk 30",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 6000
+   },
+   {
+    "kind": "spent",
+    "amount": 3000
+   }
+  ]
+ },
+ {
+  "id": "list-hi-aur",
+  "text": "मछली 400 और सब्ज़ी 150",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 40000
+   },
+   {
+    "kind": "spent",
+    "amount": 15000
+   }
+  ]
+ },
+ {
+  "id": "list-hi-comma",
+  "text": "चाय पत्ती 30, चीनी 45",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 3000
+   },
+   {
+    "kind": "spent",
+    "amount": 4500
+   }
+  ]
+ },
+ {
+  "id": "list-hi-words",
+  "text": "ऑटो पचास, खाना 120",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 5000
+   },
+   {
+    "kind": "spent",
+    "amount": 12000
+   }
+  ]
+ },
+ {
+  "id": "list-hinglish-aur",
+  "text": "machli 400 aur sabzi 150",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 40000
+   },
+   {
+    "kind": "spent",
+    "amount": 15000
+   }
+  ]
+ },
+ {
+  "id": "list-ml-um",
+  "text": "മീൻ 400ഉം പച്ചക്കറി 150ഉം",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 40000
+   },
+   {
+    "kind": "spent",
+    "amount": 15000
+   }
+  ]
+ },
+ {
+  "id": "list-ml-pinne",
+  "text": "ചായ 20 പിന്നെ ബിസ്കറ്റ് 10",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 2000
+   },
+   {
+    "kind": "spent",
+    "amount": 1000
+   }
+  ]
+ },
+ {
+  "id": "list-ml-comma",
+  "text": "ചായപ്പൊടി 30, പഞ്ചസാര 45",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 3000
+   },
+   {
+    "kind": "spent",
+    "amount": 4500
+   }
+  ]
+ },
+ {
+  "id": "list-ml-words",
+  "text": "ഓട്ടോ അമ്പത്, ഊണ് 120",
+  "kind": "spent",
+  "items": [
+   {
+    "kind": "spent",
+    "amount": 5000
+   },
+   {
+    "kind": "spent",
+    "amount": 12000
+   }
+  ]
  }
 ]

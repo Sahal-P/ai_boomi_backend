@@ -395,6 +395,84 @@ def today(*, income: int, outflow: int, count: int, top: list[tuple[str, int]]) 
     return "\n".join(lines), f"Today {spoken_money(outflow, 'en')} went out."
 
 
+def totals(
+    *, today: int, week: int, month: int, income: int, top: list[tuple[str, int]]
+) -> tuple[str, str]:
+    """ "total": today, this week and this month at once (docs/totals-round)."""
+    lines = [
+        "📒 Your spending so far",
+        f"💸 Today {money(today)} · This week {money(week)} · This month {money(month)}",
+    ]
+    if income:
+        lines.append(f"💰 In this month: {money(income)}")
+    if top:
+        lines.append("🏷️ Most this month: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
+    return "\n".join(lines), f"This month {spoken_money(month, 'en')} went out."
+
+
+def span_totals(
+    *, title: str, spent: int, count: int, income: int, top: list[tuple[str, int]]
+) -> tuple[str, str]:
+    """ "total last week", "October total": one period's money in and out."""
+    lines = [
+        f"📒 {title}",
+        f"💸 Out: {money(spent)} · {count} {'entry' if count == 1 else 'entries'}",
+    ]
+    if income:
+        lines.append(f"💰 In: {money(income)}")
+    if top:
+        lines.append("🏷️ Most on: " + " · ".join(f"{label(c)} {money(a)}" for c, a in top))
+    return "\n".join(lines), f"{title}: {spoken_money(spent, 'en')} went out."
+
+
+def balance(
+    *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
+) -> tuple[str, str]:
+    """ "balance", "what's left": the overall budget left when one is set, else money in minus
+    spending, from the household's own records (never its bank balance)."""
+    when = f"in {title}" if title else "this month"
+    if budget is not None:
+        left = budget.limit_minor - budget.spent_minor
+        if left >= 0:
+            return (
+                f"🎯 Budget left this month: {money(left)} of {money(budget.limit_minor)}\n"
+                f"💸 Spent: {money(budget.spent_minor)}",
+                f"{spoken_money(left, 'en')} of this month's budget is left.",
+            )
+        return (
+            f"⚠️ This month's budget is over by {money(-left)}\n"
+            f"💸 Spent: {money(budget.spent_minor)} of {money(budget.limit_minor)}",
+            f"This month's budget is over by {spoken_money(-left, 'en')}.",
+        )
+    if income <= 0:
+        return (
+            f"🧮 No money in is recorded {when} yet, so I can't work out what's left.\n"
+            f"💸 Spent so far: {money(spent)}\n"
+            'Add income like: "salary 30000"',
+            f"Spent so far: {spoken_money(spent, 'en')}.",
+        )
+    left = income - spent
+    if left >= 0:
+        head, spoken = (
+            f"🧮 Left {when}: {money(left)}",
+            f"{spoken_money(left, 'en')} is left {when}.",
+        )
+    else:
+        head = f"⚠️ {money(-left)} more went out than came in {when}"
+        spoken = f"{spoken_money(-left, 'en')} more went out than came in."
+    return (
+        f"{head}\n💰 In {money(income)} · 💸 Out {money(spent)}\n"
+        "From your FinBoy records, not your bank balance.",
+        spoken,
+    )
+
+
+def day_line(total: int, count: int, top: tuple[str, int] | None) -> str:
+    """After the third record of a day (docs/totals-round)."""
+    line = f"📊 Today so far: {money(total)} on {count} {'thing' if count == 1 else 'things'}."
+    return line + (f" Most on {label(top[0])}: {money(top[1])}." if top else "")
+
+
 MONTH_EMPTY = (
     "Nothing added this month yet.\nJust send it, like:\n"
     '✍️ "chai 20, auto 50"\n🎤 "Paid the milkman 500"\n📸 a photo of a bill'

@@ -318,14 +318,14 @@ def test_several_payments_in_one_message_each_need_their_own_amount() -> None:
 
 
 def test_a_further_item_keeps_the_messages_day_unless_it_says_its_own() -> None:
-    text = "कल चाय 20, परसों ऑटो 50"
+    text = "कल चाय 20, परसों ऑटो 50, समोसा 30"
     several = reading(
         amount_phrase="20",
         counterparty="चाय",
         day_phrase="कल",
         more=[
             item(amount_phrase="50", counterparty="ऑटो", day_phrase="परसों"),
-            item(amount_phrase="20"),
+            item(amount_phrase="30"),
         ],
     )
     days = [s.day for s in statement._ground_all(several, text, TODAY)]
@@ -594,3 +594,100 @@ def test_code_adds_a_sum_whatever_part_the_model_copies() -> None:
     )
     both = statement._ground_all(listed, "fish 200+100, vegetables 250", TODAY)
     assert [s.amount_minor for s in both] == [30000, 25000]
+
+
+# SCRUM-13: lists of items, split by code (docs/totals-round).
+@pytest.mark.parametrize(
+    ("text", "amounts"),
+    [
+        ("fish 400 and vegetables 150", [40000, 15000]),
+        ("tea powder 30, sugar 45", [3000, 4500]),
+        ("milk 60\nbread 40\neggs 70", [6000, 4000, 7000]),
+        ("मछली 400 और सब्ज़ी 150", [40000, 15000]),
+        ("machli 400 aur sabzi 150", [40000, 15000]),
+        ("മീൻ 400ഉം പച്ചക്കറി 150ഉം", [40000, 15000]),
+        ("ചായ 20 പിന്നെ ബിസ്കറ്റ് 10", [2000, 1000]),
+        ("rent 1,200, food 300", [120000, 30000]),
+        ("veg 100+200, fish 300", [30000, 30000]),
+        ("auto fifty and lunch 120", [5000, 12000]),
+    ],
+)
+def test_lists_are_split_by_code(text: str, amounts: list[int]) -> None:
+    listed = statement.list_items(text)
+    assert listed is not None and [amount for _, amount in listed] == amounts
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "chai 20",
+        "2 chai 40",  # a count and an amount: one item
+        "chai 20, auto 50, lunch 120, samosa",  # an item without its own amount
+        "bread and butter 60",
+        "500 and 300",  # amounts with nothing they were for
+        "Poddy 100+300+190+200",  # one sum
+    ],
+)
+def test_a_message_that_is_not_a_clean_list_keeps_the_models_reading(text: str) -> None:
+    assert statement.list_items(text) is None
+
+
+def test_a_list_the_model_read_as_one_item_is_saved_item_by_item() -> None:
+    one = reading(amount_phrase="400", counterparty=None, category="food_dining", mode="unknown")
+    result = statement._ground_all(one, "fish 400 and vegetables 150", TODAY)
+    assert [(s.kind, s.amount_minor) for s in result] == [("spent", 40000), ("spent", 15000)]
+    assert result[0].category == "food_dining"  # the model's own item for "fish 400"
+
+
+def test_malayalam_um_after_an_amount_joins_two_items() -> None:
+    two = reading(
+        amount_phrase="400",
+        counterparty=None,
+        category="food_dining",
+        more=[item(amount_phrase="150", category="groceries")],
+    )
+    result = statement._ground_all(two, "മീൻ 400ഉം പച്ചക്കറി 150ഉം", TODAY)
+    assert [(s.amount_minor, s.category) for s in result] == [
+        (40000, "food_dining"),
+        (15000, "groceries"),
+    ]
+
+
+def test_one_amount_the_model_copied_for_two_items_counts_once() -> None:
+    copied = reading(
+        amount_phrase="40",
+        counterparty=None,
+        category="food_dining",
+        more=[item(amount_phrase="40", category="food_dining")],
+    )
+    (one,) = statement._ground_all(copied, "2 chai 40", TODAY)
+    assert one.amount_minor == 4000
+    # Two items that really cost the same are both kept.
+    same = reading(amount_phrase="20", counterparty=None, more=[item(amount_phrase="20")])
+    result = statement._ground_all(same, "chai 20 biscuit 20", TODAY)
+    assert [s.amount_minor for s in result] == [2000, 2000]
+
+
+def test_a_sum_inside_a_list_belongs_to_its_item() -> None:
+    split = reading(
+        amount_phrase="100",
+        counterparty=None,
+        category="groceries",
+        more=[item(amount_phrase="200"), item(amount_phrase="300", category="food_dining")],
+    )
+    result = statement._ground_all(split, "veg 100+200, fish 300", TODAY)
+    assert [(s.amount_minor, s.category) for s in result] == [
+        (30000, "groceries"),
+        (30000, "food_dining"),
+    ]
+
+
+def test_a_list_with_a_due_keeps_the_models_reading() -> None:
+    mixed = reading(
+        amount_phrase="20",
+        counterparty=None,
+        category="food_dining",
+        more=[item(type="due", amount_phrase="5000", day_phrase="on 1st", due_label="rent")],
+    )
+    result = statement._ground_all(mixed, "chai 20, rent due 5000 on 1st", TODAY)
+    assert [(s.kind, s.amount_minor) for s in result] == [("spent", 2000), ("due", 500000)]

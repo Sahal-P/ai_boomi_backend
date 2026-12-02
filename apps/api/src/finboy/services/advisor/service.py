@@ -33,6 +33,7 @@ from finboy.services.advisor import changes as record_changes
 from finboy.services.advisor import grounding, history, memory, prompt, snapshot, summaries, tools
 from finboy.services.advisor.client import client_for
 from finboy.services.assistant import service as assistant
+from finboy.services.assistant import totals
 from finboy.services.assistant.intent import amounts_in_question, rule_intent
 from finboy.services.assistant.labels import warning_labels
 from finboy.services.assistant.language import normalize_speech, resolve_style
@@ -285,16 +286,19 @@ def advise(
     style, language = resolve_style(question, request.display_style)
     thread = history.current(session, user_id, channel, thread_id, now)
 
-    def fallback(outcome: str, used: list[str]) -> AssistantAnswer:
+    def fallback(
+        outcome: str, used: list[str], answer: AssistantAnswer | None = None
+    ) -> AssistantAnswer:
         session.rollback()
-        answer = assistant.answer_question(
-            session,
-            user_id=user_id,
-            text=question,
-            display_style=request.display_style,
-            settings=settings,
-            rules_only=True,
-        )
+        if answer is None:
+            answer = assistant.answer_question(
+                session,
+                user_id=user_id,
+                text=question,
+                display_style=request.display_style,
+                settings=settings,
+                rules_only=True,
+            )
         kept = history.save_turn(
             session,
             user_id=user_id,
@@ -317,6 +321,14 @@ def advise(
     box = toolbox or tools.EngineToolbox(
         session, user_id, settings=settings, thread_id=thread.id if thread else None
     )
+    total = totals.asked(question, today)
+    if total is not None:
+        # Totals and balance need no model either: the figures come through the same reads the
+        # advisor's tools use (docs/totals-round).
+        found = totals.answer(
+            box, session=session, user_id=user_id, question=total, style=style, language=language
+        )
+        return fallback("totals", [], found)
     memory_on = memory.enabled(session, user_id)
     remembered = memory.recall(session, user_id, question, settings) if memory_on else []
     listing = memory.prompt_block(remembered)

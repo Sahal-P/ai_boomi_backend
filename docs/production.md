@@ -371,6 +371,10 @@ Then, in order and only as the human approves each step (settings go in
    sign-ups also tidy a bounded batch as they arrive.
 5. **Closing:** `SIGNUP_ENABLED=false` stops new households only. Existing households keep
    signing in with WhatsApp or Google, and new numbers are ignored as before.
+6. **Cap raised (SCRUM-36):** on 1 December 2026, `SIGNUP_LIMIT=300` was added to
+   `/etc/finboy/production.env`; it hadn't been set, so 100 was the code default. Only
+   `finboy.service` was restarted, and `counts` showed limit 300. Review the admin households
+   list (one query) and the growth page's `MAX_PAIRS` before going near 1,000.
 
 People delete their own household from Privacy → "Delete my account"; the owner household cannot
 be deleted from the web. Reminders stay pilot-only until self-serve template sends exist. Real

@@ -419,14 +419,14 @@ def test_merchant_totals_and_income_evidence_use_all_contributors(ux):
         "/api/v1/assistant/ask", json={"text": "How much did I spend today?"}
     ).json()
     assert today["resolved_period"]["start"] == today["resolved_period"]["end"] == "2026-10-24"
-    unsupported = client.post(
+    # A total for a named period is answered for that period (docs/totals-round, SCRUM-28).
+    last_week = client.post(
         "/api/v1/assistant/ask", json={"text": "How much did I spend last week?"}
     ).json()
-    assert (
-        unsupported["policy"] == "clarify"
-        and "period" in unsupported["display_text"]
-        and "rupee amount" not in unsupported["display_text"]
-    )
+    assert last_week["policy"] == "answer" and last_week["intent"] == "total_query"
+    period = last_week["resolved_period"]
+    assert (period["start"], period["end"]) == ("2026-10-12", "2026-10-18")
+    assert "rupee amount" not in last_week["display_text"]
 
 
 def test_deletion_preview_and_explicit_export_preserve_shared_records(ux):
