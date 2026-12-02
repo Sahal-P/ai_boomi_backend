@@ -161,7 +161,7 @@ def remove_household_data(
 
     # The coach's sent-nudge claims (advisor phase 3); the bindings would cascade to them too.
     remove("advisor_nudges", delete(AdvisorNudge).where(AdvisorNudge.user_id == user_id))
-    # Bindings cascade to prompts, reminders, check-ins, receipts and deliveries.
+    # Bindings cascade to prompts, reminders, check-ins, evening sends, receipts and deliveries.
     remove("whatsapp_bindings", delete(WhatsAppBinding).where(WhatsAppBinding.user_id == user_id))
     # Chats with the advisor and its memories (docs/advisor-round/contract.md).
     remove("advisor_messages", delete(AdvisorMessage).where(AdvisorMessage.user_id == user_id))

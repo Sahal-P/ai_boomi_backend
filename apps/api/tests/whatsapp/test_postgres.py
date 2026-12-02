@@ -6,7 +6,12 @@ from uuid import uuid4
 
 import pytest
 from finboy.core.config import Settings
-from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppDelivery, WhatsAppReceipt
+from finboy.db.models.whatsapp import (
+    WhatsAppBinding,
+    WhatsAppDelivery,
+    WhatsAppEveningSend,
+    WhatsAppReceipt,
+)
 from finboy.db.session import build_engine
 from finboy.services.whatsapp.config import ChannelConfig
 from finboy.services.whatsapp.events import InboundQuestion, Status
@@ -188,6 +193,76 @@ def test_send_state_and_no_retry(
             admit(session, config, [], [status])
             admit(session, config, [], [replace_status(status, "sent")])
             assert session.scalar(select(WhatsAppDelivery.provider_status)) == "read"
+
+
+def test_the_evening_offer_has_its_own_delivery_and_its_sends_get_statuses(
+    factory: sessionmaker[Session], config: ChannelConfig
+) -> None:
+    """docs/evening-round: the offer goes out after the reply's own card, and Meta's delivery
+    status for an evening check-in lands on its send row."""
+
+    class Client:
+        def send(self, *_args, **_kwargs) -> str:
+            return "wamid.reply"
+
+        def send_buttons(self, *_args, **_kwargs) -> str:
+            return "wamid.offer"
+
+    with factory() as session:
+        item = admit(session, config, [question()], [])[0]
+        receipt = claim(session, item.receipt_id)
+        offer = [("fb1:" + uuid4().hex + ":evening", "Yes, at 8 pm")]
+        assert send_reply(session, config, Client(), receipt, item.question, text="Saved")
+        assert send_reply(
+            session,
+            config,
+            Client(),
+            receipt,
+            item.question,
+            text="8 pm?",
+            buttons=offer,
+            offer=True,
+        )
+        assert set(session.scalars(select(WhatsAppDelivery.kind))) == {"text", "offer"}
+        assert not send_reply(
+            session,
+            config,
+            Client(),
+            receipt,
+            item.question,
+            text="again",
+            buttons=offer,
+            offer=True,
+        ), "once per inbound message"
+        binding = session.scalar(select(WhatsAppBinding))
+        row = WhatsAppEveningSend(
+            id=uuid4(),
+            binding_id=binding.id,
+            day=datetime.now(UTC).date(),
+            kind="evening",
+            via="template",
+            state="sent",
+            outbound_message_id="wamid.evening",
+        )
+        session.add(row)
+        session.commit()
+        status = Status(id="wamid.evening", status="delivered", recipient_id="919000000001")
+        admit(session, config, [], [status])
+        session.refresh(row)
+        assert row.provider_status == "delivered"
+        with pytest.raises(IntegrityError):  # one evening send per number a day
+            session.add(
+                WhatsAppEveningSend(
+                    id=uuid4(),
+                    binding_id=binding.id,
+                    day=row.day,
+                    kind="weekly",
+                    via="message",
+                    state="sending",
+                )
+            )
+            session.commit()
+        session.rollback()
 
 
 def replace_status(status: Status, value: str, *, recipient: str = "919000000001") -> Status:

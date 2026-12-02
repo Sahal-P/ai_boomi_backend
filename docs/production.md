@@ -1006,3 +1006,34 @@ state.
 **Rollback:** set `ADVISOR_EDITS_ENABLED=false` (Apply stops; Undo and Not now still work), or
 redeploy the previous release. Migration `0024` downgrades only when no change sets or remembered
 names remain.
+
+## Evening check-in release
+
+`feat/finboy-evening-checkin` ([contract](evening-round/contract.md)) adds:
+- migration `0026_evening_checkin`: two binding columns, two prompt purposes, the delivery kind
+  `offer` and `whatsapp_evening_sends`;
+- the one-time offer, the "evening on/off" commands and the check-in's buttons;
+- `pilot.cli evening` with `deploy/finboy-evening.{service,timer}`, behind `EVENING_CHECKIN_ENABLED`
+  (default false).
+
+**Release** (with the human's approval at the time):
+1. Backend: a validated backup, `alembic upgrade head` for `0026`, a drift check, switch and
+   health. Nothing is offered or sent while the flag is off.
+2. Set `WHATSAPP_EVENING_TEMPLATE=finboy_evening_checkin` in `/etc/finboy/production.env`, and
+   `WHATSAPP_WEEKLY_TEMPLATE=finboy_weekly_summary` unless Sunday should keep the usual check-in.
+   Then set `EVENING_CHECKIN_ENABLED=true` and restart `finboy.service` only.
+3. Install the timer: copy both units to `/etc/systemd/system/`, run `systemctl daemon-reload`, then
+   `systemctl enable --now finboy-evening.timer`.
+
+**Check:**
+- on a diary household you control (the owner's, with its pilot flag set), save an entry: the
+  offer card follows the saved card; Yes switches the check-in on;
+- `python -m finboy.services.pilot.cli evening` (under the production env) prints counts only;
+- after the first evening, `whatsapp_evening_sends` holds one row per number at most, and the admin
+  Messages page shows the sends.
+
+**Rollback:**
+- `EVENING_CHECKIN_ENABLED=false` stops offers and sends at once; `systemctl disable --now
+  finboy-evening.timer` stops the job.
+- Migration `0026` downgrades by removing pending evening cards and offer deliveries.
+

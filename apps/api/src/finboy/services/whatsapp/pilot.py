@@ -58,6 +58,7 @@ from finboy.services.whatsapp import (
     categories,
     cfo,
     english,
+    evening,
     hindi,
     malayalam,
     missing_amount,
@@ -131,6 +132,8 @@ class Conversation:
     note: str | None = None
     # A card (buttons or a list) went out for this message: one interactive reply per message.
     carded: bool = False
+    # This message saved an entry and its card went out (the evening check-in is offered after).
+    saved: bool = False
 
     @property
     def language(self) -> Language:
@@ -304,6 +307,7 @@ def handle(conversation: Conversation) -> str | None:
             conversation.question.text
         ):
             premium.nudge(conversation)
+        evening.offer(conversation)
     return error
 
 
@@ -344,6 +348,8 @@ def _handle(conversation: Conversation) -> str | None:
         command = memory_commands.clearing(text)  # kept messages can always be cleared
     if command is None and conversation.settings.coach_active:
         command = coaching.command(text)  # "coach on" / "coach off" (advisor phase 3)
+    if command is None and conversation.settings.evening_checkin_enabled:
+        command = evening.command(text)  # "evening on" / "evening off" (docs/evening-round)
     if command is not None:
         return command(conversation)
     answered, error, fixing = _reply_to_card(conversation, text)
@@ -782,6 +788,7 @@ def saved_card(
             (prompts.button(prompt, "category"), words.CATEGORY_BUTTON),
         ],
     )
+    conversation.saved = conversation.saved or sent
     if sent:
         conversation.speak(spoken)
     return conversation.done(sent)
@@ -1457,6 +1464,7 @@ def _record_many(conversation: Conversation, readings: list[statement.Statement]
     if saved:
         buttons.insert(0, (prompts.button(group, "undoall"), words.UNDO_ALL))
     sent = conversation.send(text, buttons)
+    conversation.saved = conversation.saved or (sent and bool(saved))
     if sent:
         conversation.speak(spoken)
     return conversation.done(sent)
@@ -2189,6 +2197,11 @@ HANDLERS: dict[tuple[str, str], Callable[[Conversation, WhatsAppPrompt, str], st
     ("checkin_opt_in", "nocheckin"): cfo.checkin_choice,
     ("coach_opt_in", "coach"): coaching.choice,
     ("coach_opt_in", "nocoach"): coaching.choice,
+    ("evening_opt_in", "evening"): evening.choice,
+    ("evening_opt_in", "noevening"): evening.choice,
+    ("evening", "addnow"): evening.answer,
+    ("evening", "nothing"): evening.answer,
+    ("evening", "stopevening"): evening.answer,
     ("advisor_changes", "apply"): _apply_changes,
     ("advisor_changes", "notnow"): _dismiss_changes,
     ("advisor_undo", "undo"): _undo_changes,

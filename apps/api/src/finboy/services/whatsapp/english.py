@@ -735,3 +735,38 @@ AUTOPAY_SET = "AutoPay is set up. Your next ₹99 payment is on {date}."
 AUTOPAY_ON = "AutoPay is set up. FinBoy will update your plan when Razorpay confirms the payment."
 AUTOPAY_ATTENTION = "AutoPay needs attention. Open Plan in FinBoy to check your subscription."
 AUTOPAY_UNAVAILABLE = "New AutoPay setups are temporarily unavailable."
+
+
+# The evening check-in (docs/evening-round/contract.md). Button titles hold at most 20
+# characters; the check-in's three match the approved templates' quick replies.
+EVENING_ASK = "🔔 Shall I remind you at 8 pm to add the day's spending?"
+EVENING_YES, EVENING_NO = "🔔 Yes, at 8 pm", "No, thanks"
+EVENING_ON = (
+    "🔔 Done. On days you haven't written to me, I'll check in at about 8 pm.\n"
+    'Send "evening off" to stop.'
+)
+EVENING_DECLINED = '👍 OK. Send "evening on" any time if you\'d like a reminder.'
+EVENING_OFF = "🔕 OK, no more evening check-ins."
+EVENING_ADD, EVENING_NOTHING, EVENING_STOP = "Add now", "Nothing today", "Stop check-ins"
+EVENING_ADD_REPLY = "✍️ Go ahead: send it like *tea 20*, or as a voice note."
+EVENING_NOTHING_REPLY = "👍 Noted. See you tomorrow!"
+WEEK_LESS, WEEK_MORE, WEEK_SAME = "{amount} less", "{amount} more", "the same"
+
+
+def evening(spent: str) -> str:
+    """The check-in inside the 24-hour window; outside it the approved template says the same."""
+    return (
+        "Hi 👋 Your FinBoy evening check-in, as you asked.\n"
+        f"So far this month you've spent {spent}.\n"
+        "Anything to add from today? Just reply, like *tea 20*."
+    )
+
+
+def weekly(spent: str, category: str, amount: str, change: str) -> str:
+    return (
+        "Your FinBoy week 📒\n"
+        f"Spent this week: {spent}\n"
+        f"Most on {category}: {amount}\n"
+        f"Compared with last week: {change}\n"
+        "Anything to add from today? Just reply, like *tea 20*."
+    )

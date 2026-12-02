@@ -71,6 +71,7 @@ def send_reply(
     url_button: tuple[str, str] | None = None,
     allow_disabled: bool = False,
     reminder: bool = False,
+    offer: bool = False,
     spoken: str | None = None,
 ) -> bool:
     # Lock consent while admitting a send. A STOP that commits first blocks the send.
@@ -105,6 +106,8 @@ def send_reply(
     )
     if reminder:
         kind = "reminder"  # a pilot due card after the reply, still once per inbound message
+    elif offer:
+        kind = "offer"  # the evening check-in's one-time offer after a saved entry's card
     delivery_id = session.scalar(
         insert(WhatsAppDelivery)
         .values(id=uuid4(), receipt_id=receipt.id, kind=kind, state="sending")

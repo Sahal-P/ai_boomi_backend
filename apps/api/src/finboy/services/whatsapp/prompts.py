@@ -20,6 +20,8 @@ CHOICES = frozenset(
     | {"coach", "nocoach"}
     # Changes Ask proposed (docs/advisor-edits-round/contract.md); their Undo is "undo".
     | {"apply", "notnow"}
+    # The evening check-in's offer and its own buttons (docs/evening-round/contract.md).
+    | {"evening", "noevening", "addnow", "nothing", "stopevening"}
     | set(get_args(Category))
 )
 LIFETIME = {
@@ -41,10 +43,14 @@ LIFETIME = {
     # As long as the proposal itself; Undo works for a day, like a saved entry's.
     "advisor_changes": timedelta(days=1),
     "advisor_undo": timedelta(days=1),
+    # The one-time offer, and each evening check-in's Add now / Nothing today / Stop.
+    "evening_opt_in": timedelta(days=30),
+    "evening": timedelta(days=7),
 }
 # Several messages of saved items may be open at once; each keeps its own Undo all / Fix one.
-# Every coach nudge's "Stop coaching" keeps working too, so stopping never says "expired".
-KEEP_OLDER = {"pick_item", "coach_opt_in"}
+# Every coach nudge's "Stop coaching" and every evening check-in's Stop keep working too, so
+# stopping never says "expired".
+KEEP_OLDER = {"pick_item", "coach_opt_in", "evening"}
 
 
 def _aware(value: datetime) -> datetime:

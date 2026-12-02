@@ -446,3 +446,17 @@ amount rule only as documented there. Backend only; no migration, flag or depend
 8061/3061, disposable finboy_signup. Nothing new is stored, and logs carry outcomes and counts.
 Round B (the evening check-in, migration 0026) waits for Meta to approve `finboy_evening_checkin`
 and `finboy_weekly_summary`.
+
+## Evening check-in round — 2 December 2026
+
+From release 4b8ce31 the human started Round B of the 1 December plan: the evening check-in
+(SCRUM-18). FinBoy offers it once, after a saved entry, to new and existing households. It goes
+out at about 8 pm IST on days a household hasn't written: inside the 24-hour window as a free
+message, outside it as an approved template. On Sunday the week's summary takes its place
+(SCRUM-65). It is the only unasked message that day, and it pauses after 7 unanswered sends.
+`docs/evening-round/contract.md` records it. One agent on feat/finboy-evening-checkin, loopback
+8061/3061, disposable finboy_signup, migration `0026_evening_checkin`. `EVENING_CHECKIN_ENABLED`
+stays false until the human releases it and decides on the three templates Meta filed as
+MARKETING. Nothing new is stored but dates, kinds and delivery states; logs carry kinds and
+outcomes only.
+

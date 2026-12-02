@@ -50,6 +50,10 @@ class WhatsAppBinding(Base):
     checkin_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # The coach's nudges were opted into (docs/advisor-round/contract.md, phase 3).
     coach_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The evening check-in (docs/evening-round/contract.md): when it was offered, once ever, and
+    # when the household said yes; NULL again after Stop or "evening off".
+    evening_offered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    evening_opt_in_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class WhatsAppReceipt(Base):
@@ -95,7 +99,7 @@ class WhatsAppDelivery(Base):
     __tablename__ = "whatsapp_deliveries"
     __table_args__ = (
         UniqueConstraint("receipt_id", "kind"),
-        CheckConstraint("kind IN ('text','audio','interactive','reminder')", name="kind"),
+        CheckConstraint("kind IN ('text','audio','interactive','reminder','offer')", name="kind"),
         CheckConstraint("state IN ('pending','sending','sent','failed','unknown')", name="state"),
         CheckConstraint("provider_status IN ('sent','delivered','read','failed')", name="status"),
     )
@@ -117,7 +121,8 @@ class WhatsAppPrompt(Base):
         CheckConstraint(
             "purpose IN ('consent','confirm','change_amount','undo','due_paid','due_repeat',"
             "'reminder_opt_in','web_login','link','saved','pick_item','pick_category',"
-            "'checkin_opt_in','coach_opt_in','advisor_changes','advisor_undo')",
+            "'checkin_opt_in','coach_opt_in','advisor_changes','advisor_undo',"
+            "'evening_opt_in','evening')",
             name="purpose",
         ),
         CheckConstraint("state IN ('open','answered','expired','superseded')", name="state"),
@@ -191,6 +196,30 @@ class WhatsAppCheckin(Base):
     binding_id: Mapped[UUID] = mapped_column(ForeignKey("whatsapp_bindings.id", ondelete="CASCADE"))
     # The first day of the month the check-in summarised.
     month: Mapped[date] = mapped_column(Date)
+    state: Mapped[str] = mapped_column(Text)
+    outbound_message_id: Mapped[str | None] = mapped_column(Text, unique=True)
+    provider_status: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class WhatsAppEveningSend(Base):
+    """One evening check-in, or Sunday's week summary in its place (docs/evening-round): unique
+    per household number and day, written before the send so nothing goes out twice."""
+
+    __tablename__ = "whatsapp_evening_sends"
+    __table_args__ = (
+        UniqueConstraint("binding_id", "day"),
+        CheckConstraint("kind IN ('evening','weekly')", name="kind"),
+        CheckConstraint("via IN ('message','template')", name="via"),
+        CheckConstraint("state IN ('sending','sent','failed','unknown')", name="state"),
+        CheckConstraint("provider_status IN ('sent','delivered','read','failed')", name="status"),
+    )
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    binding_id: Mapped[UUID] = mapped_column(ForeignKey("whatsapp_bindings.id", ondelete="CASCADE"))
+    day: Mapped[date] = mapped_column(Date)
+    kind: Mapped[str] = mapped_column(Text)
+    via: Mapped[str] = mapped_column(Text)
     state: Mapped[str] = mapped_column(Text)
     outbound_message_id: Mapped[str | None] = mapped_column(Text, unique=True)
     provider_status: Mapped[str | None] = mapped_column(Text)

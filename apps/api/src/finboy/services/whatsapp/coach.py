@@ -26,7 +26,12 @@ from sqlalchemy.orm import Session, sessionmaker
 from finboy.core.config import Settings
 from finboy.db.models.advisor import AdvisorNudge
 from finboy.db.models.core import User
-from finboy.db.models.whatsapp import WhatsAppBinding, WhatsAppCheckin, WhatsAppReminder
+from finboy.db.models.whatsapp import (
+    WhatsAppBinding,
+    WhatsAppCheckin,
+    WhatsAppEveningSend,
+    WhatsAppReminder,
+)
 from finboy.services.advisor import coach, history
 from finboy.services.advisor.tools import EngineToolbox, Toolbox
 from finboy.services.conversations import store
@@ -115,6 +120,10 @@ def due(session: Session, today: date) -> list[tuple[WhatsAppBinding, bool]]:
             ~exists().where(
                 WhatsAppReminder.binding_id == WhatsAppBinding.id,
                 WhatsAppReminder.created_at >= since,
+            ),
+            ~exists().where(
+                WhatsAppEveningSend.binding_id == WhatsAppBinding.id,
+                WhatsAppEveningSend.day == today,
             ),
         )
         .order_by(WhatsAppBinding.id)

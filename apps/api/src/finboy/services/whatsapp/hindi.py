@@ -679,3 +679,36 @@ AUTOPAY_SET = "AutoPay चालू है। अगला ₹99 भुगता
 AUTOPAY_ON = "AutoPay चालू है। Razorpay से पुष्टि मिलने पर आपका प्लान अपडेट होगा।"
 AUTOPAY_ATTENTION = "AutoPay की स्थिति देखने के लिए FinBoy में Plan खोलें।"
 AUTOPAY_UNAVAILABLE = "अभी नया AutoPay चालू नहीं हो सकता।"
+
+
+# The evening check-in (docs/evening-round/contract.md), as in english.py.
+EVENING_ASK = "🔔 क्या मैं रात 8 बजे दिन का खर्च लिखने की याद दिलाऊँ?"
+EVENING_YES, EVENING_NO = "🔔 हाँ, 8 बजे", "नहीं, धन्यवाद"
+EVENING_ON = (
+    "🔔 ठीक है। जिस दिन आप मुझे कुछ नहीं लिखेंगे, उस दिन करीब 8 बजे मैं पूछ लूँगा।\n"
+    'बंद करने के लिए "शाम रिमाइंडर बंद" भेजें।'
+)
+EVENING_DECLINED = '👍 ठीक है। याद दिलाना हो तो कभी भी "शाम रिमाइंडर चालू" भेजें।'
+EVENING_OFF = "🔕 ठीक है, अब शाम को याद नहीं दिलाऊँगा।"
+EVENING_ADD, EVENING_NOTHING, EVENING_STOP = "अभी जोड़ें", "आज कुछ नहीं", "रिमाइंडर बंद करें"
+EVENING_ADD_REPLY = "✍️ भेज दीजिए, जैसे *चाय 20*, या बोलकर।"
+EVENING_NOTHING_REPLY = "👍 ठीक है। कल मिलते हैं!"
+WEEK_LESS, WEEK_MORE, WEEK_SAME = "{amount} कम", "{amount} ज़्यादा", "उतना ही"
+
+
+def evening(spent: str) -> str:
+    return (
+        "नमस्ते 👋 आपके कहने पर FinBoy का शाम का हिसाब।\n"
+        f"इस महीने अब तक आपने {spent} खर्च किए।\n"
+        "आज का कुछ जोड़ना है? बस लिखें, जैसे *चाय 20*।"
+    )
+
+
+def weekly(spent: str, category: str, amount: str, change: str) -> str:
+    return (
+        "आपका FinBoy हफ्ता 📒\n"
+        f"इस हफ्ते खर्च: {spent}\n"
+        f"सबसे ज़्यादा {category} पर: {amount}\n"
+        f"पिछले हफ्ते के मुकाबले: {change}\n"
+        "आज का कुछ जोड़ना है? बस लिखें, जैसे *चाय 20*।"
+    )

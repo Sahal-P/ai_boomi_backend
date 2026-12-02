@@ -146,6 +146,15 @@ class Settings(BaseSettings):
     # An approved utility template for nudges outside WhatsApp's 24-hour window (name only).
     # Unset means nudges reach only households that wrote to FinBoy in the last day.
     whatsapp_coach_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
+    # Evening round (docs/evening-round/contract.md): an opt-in check-in at about 8 pm IST on days
+    # a household hasn't written, with the week's summary in its place on Sundays. Off until the
+    # human releases it; nothing is offered or sent while it is off.
+    evening_checkin_enabled: bool = False
+    # Approved templates (names only) for households outside WhatsApp's 24-hour window. Unset
+    # means the check-in reaches only households that wrote in the last day; without the weekly
+    # one, Sunday gets the usual check-in.
+    whatsapp_evening_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
+    whatsapp_weekly_template: str | None = Field(default=None, pattern=r"^[a-z0-9_]{1,64}$")
 
     # Statement round (docs/statement-round/contract.md): Google Pay statement imports on the web
     # and by WhatsApp document. Off until the human enables it; the web reads it from the session.
@@ -210,6 +219,8 @@ class Settings(BaseSettings):
         "whatsapp_reminder_template",
         "whatsapp_checkin_template",
         "whatsapp_coach_template",
+        "whatsapp_evening_template",
+        "whatsapp_weekly_template",
         "openai_api_key",
         "deepseek_api_key",
         "resend_api_key",

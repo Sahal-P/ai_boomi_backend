@@ -710,6 +710,20 @@ This builds on "Diary accuracy" above (`docs/totals-round/contract.md`).
 - **The day line.** The reply that brings today's records to three adds "📊 Today so far: ₹X on N
   things", once a day.
 
+## Evening check-in (2 December 2026)
+
+See `docs/evening-round/contract.md`.
+
+- **The offer.** After the reply to a saved entry, a household never asked gets one card: "Shall I
+  remind you at 8 pm to add the day's spending?" with Yes and No.
+- **Switching.** "evening on" and "evening off" (Hindi and Malayalam too) switch it whenever the
+  household likes. STOP still ends everything.
+- **The send.** On days the household hasn't written, a check-in goes out between 19:00 and
+  21:00 IST: this month's spending so far, with Add now, Nothing today and Stop check-ins.
+  - It is a free message inside the 24-hour window, otherwise the approved template.
+  - On Sunday, the week's summary replaces it.
+  - It is the only unasked message that day, and it pauses after 7 check-ins in a row get no reply.
+
 ## Set up Premium from WhatsApp
 
 Eligible households see a short hint after their first saved entry. Sending `Premium` or

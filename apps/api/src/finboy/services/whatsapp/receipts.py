@@ -15,6 +15,7 @@ from finboy.db.models.whatsapp import (
     WhatsAppBinding,
     WhatsAppCheckin,
     WhatsAppDelivery,
+    WhatsAppEveningSend,
     WhatsAppReceipt,
     WhatsAppReminder,
 )
@@ -227,6 +228,14 @@ def admit(
                 .join(WhatsAppBinding, WhatsAppBinding.id == AdvisorNudge.binding_id)
                 .where(AdvisorNudge.outbound_message_id == status.id)
                 .with_for_update(of=AdvisorNudge)
+            ).first()
+        if row is None:
+            # An opted-in evening check-in (docs/evening-round), also sent outside any reply.
+            row = session.execute(
+                select(WhatsAppEveningSend, WhatsAppBinding.sender_hash)
+                .join(WhatsAppBinding, WhatsAppBinding.id == WhatsAppEveningSend.binding_id)
+                .where(WhatsAppEveningSend.outbound_message_id == status.id)
+                .with_for_update(of=WhatsAppEveningSend)
             ).first()
         if row is None or row[1] != config.digest("sender", status.recipient_id):
             continue
