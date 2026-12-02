@@ -71,7 +71,8 @@ export default function TermsPage() {
         </li>
         <li>
           Every new household gets {TRIAL_DAYS} days of Premium free from the day it joins. When the trial
-          ends you move to Free; nothing is charged unless you choose Premium.
+          ends, you can continue on the Free web plan. The WhatsApp diary requires Premium after the
+          trial. Razorpay charges only after you approve AutoPay.
         </li>
         <li>
           Premium costs {PREMIUM_PRICE} a month. Each payment adds one calendar month, starting

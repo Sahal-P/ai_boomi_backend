@@ -5,18 +5,27 @@ audio or photo is downloaded on the Free plan. Synthetic numbers only.
 """
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
-from finboy.db.models.billing import BillingProfile, Subscription
+from fastapi.testclient import TestClient
+from finboy.db.models.billing import (
+    BillingPayment,
+    BillingProfile,
+    RazorpayEnrollment,
+    Subscription,
+)
 from finboy.db.models.core import User
+from finboy.db.models.ledger import Transaction
 from finboy.db.models.whatsapp import WhatsAppReceipt
-from finboy.services.billing import links
-from finboy.services.whatsapp import english, hindi
+from finboy.main import create_app
+from finboy.services.billing import checkout, cli, links, plans, razorpay
+from finboy.services.whatsapp import english, hindi, malayalam
 from finboy.services.whatsapp.events import InboundQuestion
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 
-from .support import FIRST, SECOND, Phone
+from .support import FIRST, SECOND, Phone, sign_in_with_whatsapp
 
 pytestmark = pytest.mark.integration
 
@@ -51,7 +60,9 @@ def media(phone: Phone, kind: str) -> list[dict]:
             datetime.now(UTC),
             kind,
             media_id="1234567890",
-            mime_type="audio/ogg" if kind == "audio" else "image/jpeg",
+            mime_type={"audio": "audio/ogg", "image": "image/jpeg", "document": "application/pdf"}[
+                kind
+            ],
         )
     )
 
@@ -64,6 +75,10 @@ def cleanup(world):
         for number in (FIRST, SECOND):
             user_id = Phone(pg, _settings, _config, number).household()
             if user_id is not None:
+                session.execute(delete(BillingPayment).where(BillingPayment.user_id == user_id))
+                session.execute(
+                    delete(RazorpayEnrollment).where(RazorpayEnrollment.user_id == user_id)
+                )
                 session.execute(delete(BillingProfile).where(BillingProfile.user_id == user_id))
                 session.execute(delete(Subscription).where(Subscription.user_id == user_id))
         session.commit()
@@ -130,3 +145,130 @@ def test_premium_command_offers_the_household_checkout(cleanup) -> None:
     assert "₹99/month" in offer["text"] and "refundable ₹5" in offer["text"]
     with pg() as session:
         assert links.read(session, settings, url.split("#", 1)[1]).user_id == phone.household()
+
+
+def test_expiry_gate_covers_diary_but_keeps_account_access(cleanup) -> None:
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(update={"billing_checkout_enabled": True})
+    phone = joined(pg, settings, config, FIRST, days_ago=2)
+    other = joined(pg, settings, config, SECOND, days_ago=45)
+    saved = phone.say("milk 200")
+    user_id = phone.household()
+    settings = settings.model_copy(
+        update={
+            "whatsapp_trial_gate": "tester",
+            "whatsapp_trial_gate_household_id": user_id,
+        }
+    )
+    phone.settings = other.settings = settings
+    with pg() as session:
+        user = session.get(User, user_id)
+        original_consent = user.consented_at
+        cli.set_trial_end(session, user_id, restore=False)
+        plan = plans.plan_for(session, settings, user_id)
+        assert plan.state == "free"
+        assert plan.paid_through is None
+        assert session.get(User, user_id).consented_at == original_consent
+
+    for replies in (
+        phone.say("coffee 35"),
+        phone.say("today"),
+        phone.tap(saved, "undo"),
+        media(phone, "audio"),
+        media(phone, "image"),
+        media(phone, "document"),
+    ):
+        (offer,) = replies
+        assert offer["text"].startswith(english.AUTOPAY_TRIAL_ENDED)
+        assert english.AUTOPAY_TODAY in offer["text"]
+        label, url = offer["url_button"]
+        assert label == english.AUTOPAY_BUTTON
+        with pg() as session:
+            assert links.read(session, settings, url.split("#", 1)[1]).user_id == user_id
+    with pg() as session:
+        assert (
+            session.scalar(
+                select(func.count())
+                .select_from(Transaction)
+                .where(Transaction.user_id == user_id, Transaction.status == "confirmed")
+            )
+            == 1
+        )
+    assert other.say("tea 40")[0]["text"].startswith("✅ Saved")
+    assert phone.say("stop")[0]["text"] == english.STOP_REPLY
+    assert phone.say("start") and phone.say("hindi")
+    (offer,) = phone.say("दूध 200")
+    assert offer["text"].startswith(hindi.AUTOPAY_TRIAL_ENDED)
+    assert offer["url_button"][0] == hindi.AUTOPAY_BUTTON
+    assert phone.say("ml")
+    (offer,) = phone.say("ചായ 20")
+    assert offer["text"].startswith(malayalam.AUTOPAY_TRIAL_ENDED)
+    assert offer["url_button"][0] == malayalam.AUTOPAY_BUTTON
+
+    with TestClient(create_app(settings)) as browser:
+        sign_in_with_whatsapp(browser, phone)
+        assert browser.post("/api/v1/auth/whatsapp/complete").status_code == 200
+        assert browser.get("/api/v1/auth/session").json()["plan"]["state"] == "free"
+        assert browser.get("/api/v1/money/summary").status_code == 200
+    with pg() as session:
+        cli.set_trial_end(session, user_id, restore=True)
+        assert plans.plan_for(session, settings, user_id).state == "trial"
+
+
+def test_expired_diary_resumes_after_a_captured_invoice(cleanup) -> None:
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={
+            "billing_checkout_enabled": True,
+            "whatsapp_trial_gate": "all",
+        }
+    )
+    phone = joined(pg, settings, config, FIRST, days_ago=40)
+    user_id = phone.household()
+    now = datetime.now(UTC)
+    sub_id = "sub_" + uuid4().hex
+    inv_id, pay_id = "inv_" + uuid4().hex, "pay_" + uuid4().hex
+    with pg() as session:
+        enrollment = RazorpayEnrollment(
+            user_id=user_id,
+            subscription_id=sub_id,
+            plan_id="plan_Fake",
+            status="authenticated",
+            started_via="link",
+            expires_at=now + timedelta(hours=2),
+        )
+        session.add(enrollment)
+        session.commit()
+        with pytest.raises(ValueError, match="open checkout"):
+            cli.set_trial_end(session, user_id, restore=False)
+
+    (pending,) = phone.say("milk 200")
+    assert pending["text"].startswith(english.AUTOPAY_TRIAL_ENDED)
+    assert english.AUTOPAY_ON in pending["text"] and "url_button" not in pending
+    with pg() as session:
+        enrollment = checkout.open_enrollment(session, user_id)
+        assert enrollment is not None
+        invoice = razorpay.Invoice(
+            id=inv_id,
+            payment_id=pay_id,
+            status="paid",
+            currency="INR",
+            amount=9900,
+            amount_paid=9900,
+            billing_start=int(now.timestamp()),
+            billing_end=int((now + timedelta(days=30)).timestamp()),
+        )
+        provider = SimpleNamespace(
+            payment=lambda _: razorpay.Payment(
+                id=pay_id,
+                invoice_id=inv_id,
+                status="captured",
+                currency="INR",
+                amount=9900,
+                method="upi",
+            )
+        )
+        assert checkout.apply_invoice(session, provider, enrollment, invoice, now)
+        session.commit()
+    (saved,) = phone.say("milk 200")
+    assert saved["text"].startswith("✅ Saved")

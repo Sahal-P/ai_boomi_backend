@@ -179,6 +179,8 @@ class Settings(BaseSettings):
     billing_checkout_enabled: bool = False
     billing_launch_date: date | None = None
     billing_owner_included: bool = True
+    whatsapp_trial_gate: Literal["off", "tester", "all"] = "off"
+    whatsapp_trial_gate_household_id: UUID | None = None
     razorpay_mode: Literal["test", "live"] = "test"
     razorpay_key_id: str | None = Field(default=None, pattern=r"^rzp_(test|live)_[A-Za-z0-9]+$")
     razorpay_key_secret: SecretStr | None = None
@@ -251,6 +253,7 @@ class Settings(BaseSettings):
         "google_signin_client_id",
         "whatsapp_public_number",
         "billing_launch_date",
+        "whatsapp_trial_gate_household_id",
         "razorpay_key_id",
         "razorpay_key_secret",
         "razorpay_webhook_secret",
@@ -341,6 +344,8 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def require_billing(self) -> Settings:
+        if self.whatsapp_trial_gate == "tester" and self.whatsapp_trial_gate_household_id is None:
+            raise ValueError("Tester WhatsApp trial gating requires a household ID")
         mode = "live" if self.environment == "production" else "test"
         if self.razorpay_key_id and (
             self.razorpay_mode != mode or not self.razorpay_key_id.startswith(f"rzp_{mode}_")

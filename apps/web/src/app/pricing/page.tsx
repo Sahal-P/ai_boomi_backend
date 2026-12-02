@@ -9,7 +9,7 @@ export const metadata: Metadata = {
   robots: { index: true, follow: true },
   alternates: { canonical: "/pricing" },
   title: "Pricing",
-  description: `Track expenses and ask questions by text for free. Premium adds voice, photo reading and statement import for ${PREMIUM_PRICE} a month after a ${TRIAL_DAYS}-day trial.`,
+  description: `Track expenses and ask questions by text for free on the web. Premium adds the WhatsApp diary, voice, photo reading and statement import for ${PREMIUM_PRICE} a month after a ${TRIAL_DAYS}-day trial.`,
 };
 
 function Features({ items }: { items: readonly string[] }) {
@@ -29,7 +29,7 @@ export default function PricingPage() {
   return (
     <LegalPage title="Pricing" updated="15 November 2026">
       <p>
-        FinBoy is free to use. Premium adds voice, photo reading and statement import, for{" "}
+        Use FinBoy for free on the web. Premium adds the WhatsApp diary, voice, photo reading and statement import, for{" "}
         {PREMIUM_PRICE} a month — and every new household gets its first {TRIAL_DAYS} days of
         Premium free.
       </p>
@@ -63,8 +63,8 @@ export default function PricingPage() {
           Households that joined before Premium launched get their {TRIAL_DAYS} days from launch day.
         </li>
         <li>
-          When the trial ends you move to Free. Nothing is charged unless you choose Premium, and
-          your records stay as they are.
+          When the trial ends, you can keep using the Free plan on the web and access all your records.
+          Continuing the WhatsApp diary requires Premium. Razorpay charges only after you approve AutoPay.
         </li>
         <li>
           You can set up AutoPay during the trial. Your first monthly debit is due when it ends.

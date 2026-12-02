@@ -241,7 +241,9 @@ def reconcile(
             if snapshot.status in {"pending", "halted"}:
                 user = session.get(User, enrollment.user_id)
                 assert user is not None
-                cutoff = plans.trial_end(settings, user.consented_at or user.created_at)
+                cutoff = plans.trial_end(
+                    settings, user.consented_at or user.created_at, user.trial_end_override
+                )
                 due = plan.paid_through or (
                     enrollment.first_charge_at
                     if enrollment.first_charge_at is not None

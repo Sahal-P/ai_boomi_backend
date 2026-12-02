@@ -196,8 +196,8 @@ export function PlanScreen() {
             ))}
           </ul>
           <p className="mt-4 text-xs leading-relaxed text-ink-soft">
-            Always free: typed entries on the web and WhatsApp, Home, Transactions, Reports, budgets and your
-            savings goal.
+            Always free: typed entries on the web, Home, Transactions, Reports, budgets and your savings
+            goal. The WhatsApp diary requires Premium after the trial.
           </p>
         </section>
         {!included && <Renewal plan={plan} />}

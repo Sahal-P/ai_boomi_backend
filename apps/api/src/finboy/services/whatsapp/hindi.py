@@ -712,3 +712,8 @@ def weekly(spent: str, category: str, amount: str, change: str) -> str:
         f"पिछले हफ्ते के मुकाबले: {change}\n"
         "आज का कुछ जोड़ना है? बस लिखें, जैसे *चाय 20*।"
     )
+
+
+AUTOPAY_TRIAL_ENDED = "आपका मुफ़्त ट्रायल खत्म हो गया है। WhatsApp डायरी जारी रखने के लिए AutoPay चालू करें।"
+AUTOPAY_DIARY_PAUSED = "Premium फिर से चालू होने तक आपकी WhatsApp डायरी रुकी है।"
+AUTOPAY_WELCOME = "WhatsApp डायरी 30 दिन मुफ़्त है। फिर यहाँ जारी रखने के लिए Premium ₹99 प्रति माह है।"

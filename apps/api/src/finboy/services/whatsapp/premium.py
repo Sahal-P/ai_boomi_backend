@@ -63,26 +63,56 @@ def can_start(conversation: Conversation) -> bool:
     return plan.can_pay(datetime.now(UTC))
 
 
-def show(conversation: Conversation) -> str | None:
+def diary_gate_enabled(conversation: Conversation) -> bool:
+    settings = conversation.settings
+    return (
+        conversation.self_serve
+        and settings.billing_enabled
+        and (
+            settings.whatsapp_trial_gate == "all"
+            or (
+                settings.whatsapp_trial_gate == "tester"
+                and conversation.binding.user_id == settings.whatsapp_trial_gate_household_id
+            )
+        )
+    )
+
+
+def paused_diary_plan(conversation: Conversation) -> plans.Plan | None:
+    if not diary_gate_enabled(conversation):
+        return None
+    plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    return plan if plan.state == "free" else None
+
+
+def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str | None:
     session, settings = conversation.session, conversation.settings
     words = conversation.words
     user_id = conversation.binding.user_id
     now = datetime.now(UTC)
-    plan = plans.plan_for(session, settings, user_id, now)
+    plan = paused or plans.plan_for(session, settings, user_id, now)
+    prefix = ""
+    if paused is not None:
+        prefix = (
+            words.AUTOPAY_DIARY_PAUSED if plan.paid_through else words.AUTOPAY_TRIAL_ENDED
+        ) + "\n\n"
+
     if not conversation.self_serve or plan.state == "included":
         return conversation.done(conversation.send(words.AUTOPAY_INCLUDED))
     enrollment = checkout.open_enrollment(session, user_id)
     if enrollment and enrollment.status != "created":
         if enrollment.status in {"pending", "halted", "paused"}:
-            return conversation.done(conversation.send(words.AUTOPAY_ATTENTION))
+            return conversation.done(conversation.send(prefix + words.AUTOPAY_ATTENTION))
+        if paused is not None:
+            return conversation.done(conversation.send(prefix + words.AUTOPAY_ON))
         if plan.next_charge_on:
             date = plan.next_charge_on.strftime("%d/%m/%Y")
             return conversation.done(conversation.send(words.AUTOPAY_SET.format(date=date)))
         return conversation.done(conversation.send(words.AUTOPAY_ON))
     if not can_offer(conversation) or not plan.can_pay(now):
-        return conversation.done(conversation.send(words.AUTOPAY_UNAVAILABLE))
+        return conversation.done(conversation.send(prefix + words.AUTOPAY_UNAVAILABLE))
     due = plan.starts_next(now)
-    text = (
+    text = prefix + (
         words.AUTOPAY_OFFER.format(date=due.astimezone(IST).strftime("%d/%m/%Y"))
         if due > now
         else words.AUTOPAY_TODAY
@@ -135,6 +165,8 @@ def nudge(conversation: Conversation) -> None:
     session.rollback()
     now = datetime.now(UTC)
     plan = plans.plan_for(session, conversation.settings, user_id, now)
+    if plan.state == "free" and diary_gate_enabled(conversation):
+        return
     due = stage(plan, now)
     profile = session.get(BillingProfile, user_id)
     if due is None or (profile is not None and profile.last_nudge == due):

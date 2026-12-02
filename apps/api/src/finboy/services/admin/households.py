@@ -156,6 +156,7 @@ def household_rows(session: Session, filters: list[ColumnElement[bool]]):
         User.joined_via,
         User.created_at,
         User.consented_at,
+        User.trial_end_override,
         User.deleted_at,
         User.suspended_at,
         exists().where(WhatsAppBinding.user_id == User.id).label("whatsapp"),
@@ -183,6 +184,7 @@ def plans_by_household(
             row.id,
             pilot=row.pilot,
             joined=row.consented_at or row.created_at,
+            override=row.trial_end_override,
             subscription=subscriptions.get(row.id),
             now=now,
         )

@@ -228,11 +228,16 @@ def process_question(
             self_serve = household.joined_via is not None
             diary = is_pilot or self_serve
             tapped = prompts.parse(question.button_id or "") if question.kind == "button" else None
-            login_button = tapped is not None and session.scalar(
-                select(WhatsAppPrompt.purpose).where(
-                    WhatsAppPrompt.id == tapped[0], WhatsAppPrompt.binding_id == binding.id
+            purpose = (
+                session.scalar(
+                    select(WhatsAppPrompt.purpose).where(
+                        WhatsAppPrompt.id == tapped[0], WhatsAppPrompt.binding_id == binding.id
+                    )
                 )
-            ) in {"web_login", "link"}
+                if tapped is not None
+                else None
+            )
+            login_button = purpose in {"web_login", "link"}
             if question.kind == "button" and not (diary or login_button):
                 receipts.finish(session, receipt_id, error="prompt_expired")
                 return
@@ -313,6 +318,30 @@ def process_question(
                 and not households.signup_open(session, settings)
             ):
                 receipts.finish(session, receipt_id, error=signup.join(conversation))
+                return
+            paused = (
+                premium.paused_diary_plan(conversation)
+                if self_serve and household.consented_at is not None
+                else None
+            )
+            if paused is not None:
+                command = (
+                    pilot.account_command(conversation, question.text)
+                    if question.kind == "text"
+                    else None
+                )
+                if command is not None:
+                    error = command(conversation)
+                elif purpose in {
+                    "reminder_opt_in",
+                    "checkin_opt_in",
+                    "coach_opt_in",
+                    "evening_opt_in",
+                } or (purpose == "evening" and tapped is not None and tapped[1] == "stopevening"):
+                    error = pilot.tap(conversation)
+                else:
+                    error = premium.show(conversation, paused=paused) or "premium_required"
+                receipts.finish(session, receipt_id, error=error)
                 return
             if question.kind == "document":
                 # A Google Pay statement PDF (docs/statement-round/contract.md), for every

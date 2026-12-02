@@ -31,3 +31,14 @@ loopback web/API. The Test webhook needs a public HTTPS ingress that forwards on
 route. Keep the Test and Live secrets separate, and disable an ephemeral Test webhook before
 shutting down its ingress. Environment names are in the API's example env file. Run the
 [billing release procedure](../production.md#razorpay-subscription-release) for production.
+
+## WhatsApp trial expiry rollout
+
+`WHATSAPP_TRIAL_GATE=off` keeps the previous WhatsApp experience. Set it to `tester` with
+`WHATSAPP_TRIAL_GATE_HOUSEHOLD_ID` for one self-serve household. Use the billing CLI
+`trial-end <household-uuid> --end-now` to end that trial or `--restore` to use the ordinary
+launch/signup rule again. The command rejects paid households and open enrollments.
+
+An expired household's next diary request receives the localized checkout. Account controls
+and web access remain available. Set the scope to `all` after the handset trial has confirmed
+a real payment and resumed diary access. Set it back to `off` to restore prior chat behavior.

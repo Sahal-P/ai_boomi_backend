@@ -289,7 +289,10 @@ def begin(conversation: Conversation, *, welcome: bool) -> tuple[bool, str | Non
     conversation.session.commit()
     if not welcome:
         return True, None
-    sent = conversation.send(words.WELCOME)
+    welcome_text = words.WELCOME
+    if premium.diary_gate_enabled(conversation):
+        welcome_text += "\n\n" + words.AUTOPAY_WELCOME
+    sent = conversation.send(welcome_text)
     if sent:
         conversation.speak(words.WELCOME_SPEECH)
     return False, conversation.done(sent)
@@ -311,12 +314,27 @@ def handle(conversation: Conversation) -> str | None:
     return error
 
 
+def account_command(
+    conversation: Conversation, text: str
+) -> Callable[[Conversation], str | None] | None:
+    """Preferences and privacy controls remain available when the diary is paused."""
+    advising = conversation.settings.advisor_enabled
+    command = memory_commands.command(text) if advising else None
+    if command is None and conversation.config.messages:
+        command = memory_commands.clearing(text)  # kept messages can always be cleared
+    if command is None and conversation.settings.coach_active:
+        command = coaching.command(text)  # "coach on" / "coach off" (advisor phase 3)
+    if command is None and conversation.settings.evening_checkin_enabled:
+        command = evening.command(text)  # "evening on" / "evening off" (docs/evening-round)
+    return command
+
+
 def _handle(conversation: Conversation) -> str | None:
     question, binding = conversation.question, conversation.binding
     # Only the very next message can answer "how many rupees?" or "which date?".
     waiting = missing_amount.take(binding.id)
     if question.kind == "button":
-        return _tap(conversation)
+        return tap(conversation)
     if binding.consented_at is None:
         keep, error = begin(conversation, welcome=_greeting(question))
         if not keep:
@@ -343,13 +361,7 @@ def _handle(conversation: Conversation) -> str | None:
     if summary is not None:
         return summary(conversation)
     advising = conversation.settings.advisor_enabled
-    command = memory_commands.command(text) if advising else None
-    if command is None and conversation.config.messages:
-        command = memory_commands.clearing(text)  # kept messages can always be cleared
-    if command is None and conversation.settings.coach_active:
-        command = coaching.command(text)  # "coach on" / "coach off" (advisor phase 3)
-    if command is None and conversation.settings.evening_checkin_enabled:
-        command = evening.command(text)  # "evening on" / "evening off" (docs/evening-round)
+    command = account_command(conversation, text)
     if command is not None:
         return command(conversation)
     answered, error, fixing = _reply_to_card(conversation, text)
@@ -555,7 +567,7 @@ def _heard(conversation: Conversation) -> str:
     return text
 
 
-def _tap(conversation: Conversation) -> str | None:
+def tap(conversation: Conversation) -> str | None:
     session, binding = conversation.session, conversation.binding
     parsed = prompts.parse(conversation.question.button_id or "")
     prompt = prompts.claim(session, binding, parsed[0]) if parsed else None

@@ -17,7 +17,12 @@ SIGNED_UP = datetime(2026, 12, 1, 4, 30, tzinfo=UTC)
 
 
 def household(**changes: object) -> SimpleNamespace:
-    values = {"pilot": False, "created_at": SIGNED_UP, "consented_at": SIGNED_UP}
+    values = {
+        "pilot": False,
+        "created_at": SIGNED_UP,
+        "consented_at": SIGNED_UP,
+        "trial_end_override": None,
+    }
     values.update(changes)
     return SimpleNamespace(**values)
 

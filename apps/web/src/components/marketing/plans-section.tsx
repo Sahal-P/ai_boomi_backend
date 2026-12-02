@@ -27,7 +27,7 @@ export function PlansSection() {
         <SectionHeading
           id="plans-title"
           eyebrow="Plans"
-          title="Type for free. Premium listens and reads."
+          title="Type for free on the web. Get the WhatsApp diary with Premium."
           description={`Every new household gets its first ${TRIAL_DAYS} days of Premium. No card needed to start.`}
         />
         <div className="mt-8 grid max-w-4xl gap-3 sm:mt-12 sm:gap-4 md:grid-cols-2">
@@ -50,8 +50,8 @@ export function PlansSection() {
           </div>
         </div>
         <p className="mt-6 max-w-2xl text-sm leading-relaxed text-ink-soft">
-          When your {TRIAL_DAYS} days end you move to Free unless you choose Premium, and nothing you
-          recorded is locked away. Premium renews monthly through Razorpay UPI AutoPay or an eligible card,
+          When your {TRIAL_DAYS} days end, the web stays free and you keep access to all your records.
+          Continue your WhatsApp diary with Premium. Premium renews monthly through Razorpay UPI AutoPay or an eligible card,
           with no fees added.{" "}
           <Link href="/pricing" className="font-semibold text-ink underline underline-offset-4">
             Pricing, renewals and refunds

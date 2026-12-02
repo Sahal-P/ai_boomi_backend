@@ -3,6 +3,7 @@
 python -m finboy.services.billing.cli run
 python -m finboy.services.billing.cli status <household-uuid>
 python -m finboy.services.billing.cli grant <household-uuid> --days 30
+python -m finboy.services.billing.cli trial-end <household-uuid> --end-now
 python -m finboy.services.billing.cli check-provider
 python -m finboy.services.billing.cli link <household-uuid> --language hi
 
@@ -13,18 +14,40 @@ import argparse
 import json
 import sys
 from collections import Counter
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import sessionmaker
+from sqlalchemy.orm import Session, sessionmaker
 
 from finboy.core.clock import IST
-from finboy.core.config import Settings
-from finboy.db.models.billing import BillingPayment
+from finboy.core.config import LOCAL_USER_ID, Settings
+from finboy.db.models.billing import BillingPayment, Subscription
 from finboy.db.models.core import User
 from finboy.db.session import build_engine
 from finboy.services.accounts import households
-from finboy.services.billing import links, plans, razorpay, renewals
+from finboy.services.billing import checkout, links, plans, razorpay, renewals
+
+
+def set_trial_end(session: Session, household: UUID, *, restore: bool) -> None:
+    user = session.get(User, household, with_for_update=True)
+    if (
+        user is None
+        or user.id == LOCAL_USER_ID
+        or user.pilot
+        or not user.joined_via
+        or not user.consented_at
+        or not households.active(user)
+    ):
+        raise ValueError("Trial override requires an active self-serve household")
+    now = datetime.now(UTC)
+    plan = session.get(Subscription, household)
+    if (plan and plan.paid_through and plan.paid_through > now) or checkout.open_enrollment(
+        session, household
+    ):
+        raise ValueError("Trial override requires no paid coverage or open checkout")
+    user.trial_end_override = None if restore else now
+    session.commit()
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -40,6 +63,11 @@ def main(argv: list[str] | None = None) -> int:
     grant = commands.add_parser("grant", help="add days of Premium without a payment (support)")
     grant.add_argument("household", type=UUID)
     grant.add_argument("--days", type=int, choices=range(1, 367), required=True, metavar="1-366")
+    trial = commands.add_parser("trial-end", help="end or restore one household's trial")
+    trial.add_argument("household", type=UUID)
+    when = trial.add_mutually_exclusive_group(required=True)
+    when.add_argument("--end-now", action="store_true")
+    when.add_argument("--restore", action="store_true")
     commands.add_parser("check-provider", help="verify the configured monthly plan")
     pay = commands.add_parser("link", help="print a household's 7-day pay link, to send privately")
     pay.add_argument("household", type=UUID)
@@ -85,6 +113,18 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "grant":
                 until = renewals.grant(session, args.household, args.days)
                 print(f"Premium until {until.astimezone(IST):%d %b %Y %H:%M} IST")
+            elif args.command == "trial-end":
+                try:
+                    set_trial_end(session, args.household, restore=args.restore)
+                except ValueError as exc:
+                    print(exc, file=sys.stderr)
+                    return 2
+                updated = plans.plan_for(session, settings, args.household)
+                print(
+                    json.dumps(
+                        {"state": updated.state, "trial_ends_ist": _day(updated.trial_ends_at)}
+                    )
+                )
             elif args.command == "link":
                 user = session.get(User, args.household)
                 if user is None or not households.active(user) or user.pilot:

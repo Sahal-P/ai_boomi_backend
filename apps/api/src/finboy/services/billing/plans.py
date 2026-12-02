@@ -60,8 +60,10 @@ def add_month(moment: datetime) -> datetime:
     return local.replace(year=year, month=month, day=day).astimezone(UTC)
 
 
-def trial_end(settings: Settings, joined: datetime) -> datetime:
+def trial_end(settings: Settings, joined: datetime, override: datetime | None = None) -> datetime:
     """30 days from sign-up, or from launch for households that joined before it."""
+    if override is not None:
+        return override
     if settings.billing_launch_date is not None:
         joined = max(joined, datetime.combine(settings.billing_launch_date, time(), IST))
     return joined + TRIAL
@@ -79,7 +81,9 @@ def plan_for(
     if not settings.billing_enabled:
         return INCLUDED
     row = session.execute(
-        select(User.pilot, User.created_at, User.consented_at).where(User.id == user_id)
+        select(User.pilot, User.created_at, User.consented_at, User.trial_end_override).where(
+            User.id == user_id
+        )
     ).one_or_none()
     if row is None:
         return Plan("free")
@@ -90,6 +94,7 @@ def plan_for(
         user_id,
         pilot=row.pilot,
         joined=row.consented_at or row.created_at,
+        override=row.trial_end_override,
         subscription=session.get(Subscription, user_id),
         now=now or datetime.now(UTC),
     )
@@ -103,11 +108,12 @@ def plan_from(
     joined: datetime,
     subscription: Subscription | None,
     now: datetime,
+    override: datetime | None = None,
 ) -> Plan:
     """The plan from rows already loaded, so a list of households needs no query per row."""
     if included(settings, user_id, pilot):
         return INCLUDED
-    trial = trial_end(settings, joined)
+    trial = trial_end(settings, joined, override)
     paid = subscription.paid_through if subscription else None
     grace = subscription.grace_until if subscription else None
     if now < trial:

@@ -731,3 +731,11 @@ Eligible households see a short hint after their first saved entry. Sending `Pre
 debit date shown before authorization. The checkout's return link prefills `Premium` so the
 customer can ask the chat to check the mandate status. This uses the customer-initiated
 conversation window. The app reads billing state from FinBoy's Razorpay reconciliation.
+
+## WhatsApp diary after the trial
+
+With the trial gate enabled for a household, expiry pauses the diary, including pending
+diary cards. The next normal inbound message receives a **Set up AutoPay** button. An
+existing mandate gets a payment-status or recovery reply. Existing records and account
+controls stay accessible on the web. Sign-in, STOP/START, and language and privacy controls
+remain available in chat. The gate sends no messages at the moment a trial expires.
