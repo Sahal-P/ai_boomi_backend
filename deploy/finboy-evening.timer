@@ -2,7 +2,8 @@
 Description=FinBoy evening check-ins at 20:00 and 20:30 IST (the job sends only 19:00-21:00 IST)
 
 [Timer]
-OnCalendar=*-*-* 14:30,15:00:00 UTC
+OnCalendar=*-*-* 14:30:00 UTC
+OnCalendar=*-*-* 15:00:00 UTC
 Persistent=false
 RandomizedDelaySec=2m
 
