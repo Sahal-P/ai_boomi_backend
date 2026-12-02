@@ -111,7 +111,9 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         return conversation.done(conversation.send(words.AUTOPAY_ON))
     if not can_offer(conversation) or not plan.can_pay(now):
         return conversation.done(conversation.send(prefix + words.AUTOPAY_UNAVAILABLE))
-    text = prefix + words.PAYMENT_PRICE
+    trial_ended = paused is not None and plan.paid_through is None
+    text = words.TRIAL_CHECKOUT_BODY if trial_ended else prefix + words.PAYMENT_PRICE
+    button = words.TRIAL_CHECKOUT_BUTTON if trial_ended else words.AUTOPAY_BUTTON
     conversation.binding.last_language = conversation.language
     sent = conversation.reply(
         session,
@@ -120,7 +122,7 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         conversation.receipt,
         conversation.question,
         text=text,
-        url_button=(words.AUTOPAY_BUTTON, pay_link(conversation)),
+        url_button=(button, pay_link(conversation)),
     )
     return conversation.done(sent)
 

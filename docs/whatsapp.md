@@ -735,7 +735,7 @@ conversation window. The app reads billing state from FinBoy's Razorpay reconcil
 ## WhatsApp diary after the trial
 
 With the trial gate enabled for a household, expiry pauses the diary, including pending
-diary cards. The next normal inbound message receives a **Pay and Continue** button. An
+diary cards. The next normal inbound message after the trial receives an **Unlock Premium** button. An
 existing mandate gets a payment-status or recovery reply. Existing records and account
 controls stay accessible on the web. Sign-in, STOP/START, and language and privacy controls
 remain available in chat. The gate sends no messages at the moment a trial expires.

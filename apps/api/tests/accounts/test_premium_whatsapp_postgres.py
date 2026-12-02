@@ -179,10 +179,13 @@ def test_expiry_gate_covers_diary_but_keeps_account_access(cleanup) -> None:
         media(phone, "document"),
     ):
         (offer,) = replies
-        assert offer["text"].startswith(english.AUTOPAY_TRIAL_ENDED)
-        assert english.PAYMENT_PRICE in offer["text"]
+        assert offer["text"] == (
+            "Your free trial has ended 💛\n\n"
+            "Keep tracking your expenses and managing your money, right here on WhatsApp.\n\n"
+            "*FinBoy Premium — ₹99/month*"
+        )
         label, url = offer["url_button"]
-        assert label == english.AUTOPAY_BUTTON
+        assert label == "Unlock Premium"
         with pg() as session:
             assert links.read(session, settings, url.split("#", 1)[1]).user_id == user_id
     with pg() as session:
@@ -199,11 +202,11 @@ def test_expiry_gate_covers_diary_but_keeps_account_access(cleanup) -> None:
     assert phone.say("start") and phone.say("hindi")
     (offer,) = phone.say("दूध 200")
     assert offer["text"].startswith(hindi.AUTOPAY_TRIAL_ENDED)
-    assert offer["url_button"][0] == hindi.AUTOPAY_BUTTON
+    assert offer["url_button"][0] == hindi.TRIAL_CHECKOUT_BUTTON
     assert phone.say("ml")
     (offer,) = phone.say("ചായ 20")
     assert offer["text"].startswith(malayalam.AUTOPAY_TRIAL_ENDED)
-    assert offer["url_button"][0] == malayalam.AUTOPAY_BUTTON
+    assert offer["url_button"][0] == malayalam.TRIAL_CHECKOUT_BUTTON
 
     with TestClient(create_app(settings)) as browser:
         sign_in_with_whatsapp(browser, phone)

@@ -710,6 +710,12 @@ def weekly(spent: str, category: str, amount: str, change: str) -> str:
     )
 
 
-AUTOPAY_TRIAL_ENDED = "आपका मुफ़्त ट्रायल खत्म हो गया है।"
+AUTOPAY_TRIAL_ENDED = "आपका मुफ़्त ट्रायल खत्म हो गया है। 💛"
+TRIAL_CHECKOUT_BODY = (
+    AUTOPAY_TRIAL_ENDED + "\n\n"
+    "अपने खर्च दर्ज करें और अपने पैसे संभालें, यहीं WhatsApp पर।\n\n"
+    "*FinBoy Premium — ₹99 प्रति माह*"
+)
+TRIAL_CHECKOUT_BUTTON = "प्रीमियम पाएं"
 AUTOPAY_DIARY_PAUSED = "Premium फिर से चालू होने तक आपकी WhatsApp डायरी रुकी है।"
 AUTOPAY_WELCOME = "WhatsApp डायरी 30 दिन मुफ़्त है। फिर यहाँ जारी रखने के लिए Premium ₹99 प्रति माह है।"
