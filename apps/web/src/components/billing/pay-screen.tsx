@@ -207,7 +207,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
                       <LoaderCircle className="motion-safe:animate-spin" aria-hidden="true" /> {words.opening}
                     </>
                   ) : (
-                    words.pay(rupees(plan.price_minor))
+                    words.pay
                   )}
                 </Button>
                 <p className="flex items-start gap-2 text-xs leading-relaxed text-sunflower-ink">

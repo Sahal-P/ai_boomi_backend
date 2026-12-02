@@ -677,17 +677,14 @@ def changes_applied_speech(count: int) -> str:
     return f"കഴിഞ്ഞു. {count} മാറ്റങ്ങൾ വരുത്തി."
 
 
-AUTOPAY_HINT = "AutoPay സജ്ജമാക്കാൻ എപ്പോൾ വേണമെങ്കിലും Premium എന്ന് അയയ്ക്കൂ."
+AUTOPAY_HINT = "സൗജന്യ ട്രയലിന് ശേഷം FinBoy Premium മാസം ₹99."
 AUTOPAY_INCLUDED = "നിങ്ങളുടെ കുടുംബത്തിന് Premium ഉൾപ്പെടുത്തിയിട്ടുണ്ട്."
-AUTOPAY_BUTTON = "AutoPay തുടങ്ങൂ"
-AUTOPAY_OFFER = (
-    "FinBoy Premium മാസം ₹99. ആദ്യ പേയ്മെന്റ് {date}-ന്. സ്ഥിരീകരിക്കാൻ Razorpay തിരിച്ചുനൽകുന്ന ₹5 ഈടാക്കിയേക്കാം."
-)
-AUTOPAY_TODAY = "FinBoy Premium മാസം ₹99. AutoPay അംഗീകരിച്ചാൽ ആദ്യത്തെ ₹99 ഇന്ന് അടയ്ക്കണം."
-AUTOPAY_SET = "AutoPay സജ്ജമായി. അടുത്ത ₹99 പേയ്മെന്റ് {date}-ന്."
-AUTOPAY_ON = "AutoPay സജ്ജമായി. Razorpay സ്ഥിരീകരിക്കുമ്പോൾ പ്ലാൻ പുതുക്കും."
-AUTOPAY_ATTENTION = "AutoPay പരിശോധിക്കാൻ FinBoy-ൽ Plan തുറക്കൂ."
-AUTOPAY_UNAVAILABLE = "പുതിയ AutoPay ഇപ്പോൾ സജ്ജമാക്കാൻ കഴിയില്ല."
+AUTOPAY_BUTTON = "പണമടച്ച് തുടരൂ"
+PAYMENT_PRICE = "FinBoy Premium മാസം ₹99."
+AUTOPAY_SET = "സബ്സ്ക്രിപ്ഷൻ സജ്ജമായി. അടുത്ത ₹99 പേയ്മെന്റ് {date}-ന്."
+AUTOPAY_ON = "സബ്സ്ക്രിപ്ഷൻ സജ്ജമായി. Razorpay പേയ്മെന്റ് സ്ഥിരീകരിക്കുമ്പോൾ പ്ലാൻ പുതുക്കും."
+AUTOPAY_ATTENTION = "പേയ്മെന്റിൽ പ്രശ്നമുണ്ട്. സബ്സ്ക്രിപ്ഷൻ പരിശോധിക്കാൻ FinBoy-ൽ Plan തുറക്കൂ."
+AUTOPAY_UNAVAILABLE = "പേയ്മെന്റുകൾ ഇപ്പോൾ ലഭ്യമല്ല."
 
 
 # The evening check-in (docs/evening-round/contract.md), as in english.py.
@@ -723,7 +720,7 @@ def weekly(spent: str, category: str, amount: str, change: str) -> str:
     )
 
 
-AUTOPAY_TRIAL_ENDED = "സൗജന്യ ട്രയൽ കഴിഞ്ഞു. WhatsApp ഡയറി തുടരാൻ AutoPay സജ്ജമാക്കൂ."
+AUTOPAY_TRIAL_ENDED = "സൗജന്യ ട്രയൽ കഴിഞ്ഞു."
 AUTOPAY_DIARY_PAUSED = (
     "Premium വീണ്ടും സജീവമാകുന്നത് വരെ നിങ്ങളുടെ WhatsApp ഡയറി താൽക്കാലികമായി നിർത്തിയിരിക്കുന്നു."
 )

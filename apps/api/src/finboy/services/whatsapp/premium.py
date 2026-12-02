@@ -111,12 +111,7 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         return conversation.done(conversation.send(words.AUTOPAY_ON))
     if not can_offer(conversation) or not plan.can_pay(now):
         return conversation.done(conversation.send(prefix + words.AUTOPAY_UNAVAILABLE))
-    due = plan.starts_next(now)
-    text = prefix + (
-        words.AUTOPAY_OFFER.format(date=due.astimezone(IST).strftime("%d/%m/%Y"))
-        if due > now
-        else words.AUTOPAY_TODAY
-    )
+    text = prefix + words.PAYMENT_PRICE
     conversation.binding.last_language = conversation.language
     sent = conversation.reply(
         session,

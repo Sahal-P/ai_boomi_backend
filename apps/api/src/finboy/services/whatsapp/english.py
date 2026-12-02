@@ -721,20 +721,16 @@ def changes_applied_speech(count: int) -> str:
     return f"Done. {count} {'change' if count == 1 else 'changes'} made."
 
 
-AUTOPAY_HINT = "Type Premium anytime to set up optional AutoPay."
+AUTOPAY_HINT = "FinBoy Premium is ₹99/month after your free trial."
 AUTOPAY_INCLUDED = "Premium is included for your household."
-AUTOPAY_BUTTON = "Set up AutoPay"
-AUTOPAY_OFFER = (
-    "FinBoy Premium is ₹99/month. Your first payment is on {date}. Razorpay may "
-    "take a refundable ₹5 to verify your payment method."
+AUTOPAY_BUTTON = "Pay and Continue"
+PAYMENT_PRICE = "FinBoy Premium is ₹99/month."
+AUTOPAY_SET = "Your subscription is set up. Your next ₹99 payment is on {date}."
+AUTOPAY_ON = (
+    "Your subscription is set up. FinBoy will update your plan when Razorpay confirms the payment."
 )
-AUTOPAY_TODAY = (
-    "FinBoy Premium is ₹99/month. Your first ₹99 payment is due today when you approve AutoPay."
-)
-AUTOPAY_SET = "AutoPay is set up. Your next ₹99 payment is on {date}."
-AUTOPAY_ON = "AutoPay is set up. FinBoy will update your plan when Razorpay confirms the payment."
-AUTOPAY_ATTENTION = "AutoPay needs attention. Open Plan in FinBoy to check your subscription."
-AUTOPAY_UNAVAILABLE = "New AutoPay setups are temporarily unavailable."
+AUTOPAY_ATTENTION = "There’s a payment issue. Open Plan in FinBoy to check your subscription."
+AUTOPAY_UNAVAILABLE = "Payments are temporarily unavailable."
 
 
 # The evening check-in (docs/evening-round/contract.md). Button titles hold at most 20
@@ -772,7 +768,7 @@ def weekly(spent: str, category: str, amount: str, change: str) -> str:
     )
 
 
-AUTOPAY_TRIAL_ENDED = "Your free trial has ended. Set up AutoPay to continue your WhatsApp diary."
+AUTOPAY_TRIAL_ENDED = "Your free trial has ended."
 AUTOPAY_DIARY_PAUSED = "Your WhatsApp diary is paused until Premium is active again."
 AUTOPAY_WELCOME = (
     "Your WhatsApp diary is free for 30 days. After that, continue here with Premium at ₹99/month."

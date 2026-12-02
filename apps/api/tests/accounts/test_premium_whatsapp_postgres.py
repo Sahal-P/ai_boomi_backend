@@ -137,12 +137,12 @@ def test_premium_command_offers_the_household_checkout(cleanup) -> None:
     settings, pg, config = cleanup
     settings = billing(settings).model_copy(update={"billing_checkout_enabled": True})
     phone = joined(pg, settings, config, FIRST, days_ago=2)
-    assert "Type Premium" in phone.say("milk 200")[0]["text"]
-    assert "Type Premium" not in phone.say("tea 20")[0]["text"]
+    assert english.AUTOPAY_HINT in phone.say("milk 200")[0]["text"]
+    assert english.AUTOPAY_HINT not in phone.say("tea 20")[0]["text"]
     (offer,) = phone.say("Premium")
     title, url = offer["url_button"]
-    assert title == "Set up AutoPay"
-    assert "₹99/month" in offer["text"] and "refundable ₹5" in offer["text"]
+    assert title == "Pay and Continue"
+    assert offer["text"] == "FinBoy Premium is ₹99/month."
     with pg() as session:
         assert links.read(session, settings, url.split("#", 1)[1]).user_id == phone.household()
 
@@ -180,7 +180,7 @@ def test_expiry_gate_covers_diary_but_keeps_account_access(cleanup) -> None:
     ):
         (offer,) = replies
         assert offer["text"].startswith(english.AUTOPAY_TRIAL_ENDED)
-        assert english.AUTOPAY_TODAY in offer["text"]
+        assert english.PAYMENT_PRICE in offer["text"]
         label, url = offer["url_button"]
         assert label == english.AUTOPAY_BUTTON
         with pg() as session:

@@ -667,18 +667,14 @@ def changes_applied_speech(count: int) -> str:
     return f"हो गया। {count} बदलाव किए।"
 
 
-AUTOPAY_HINT = "AutoPay शुरू करने के लिए कभी भी Premium लिखें।"
+AUTOPAY_HINT = "मुफ़्त ट्रायल के बाद FinBoy Premium ₹99 प्रति माह है।"
 AUTOPAY_INCLUDED = "आपके परिवार के लिए Premium शामिल है।"
-AUTOPAY_BUTTON = "AutoPay चालू करें"
-AUTOPAY_OFFER = (
-    "FinBoy Premium ₹99 प्रति माह है। पहला भुगतान {date} को है। पुष्टि के लिए "
-    "Razorpay ₹5 ले सकता है, जो वापस होंगे।"
-)
-AUTOPAY_TODAY = "FinBoy Premium ₹99 प्रति माह है। AutoPay मंज़ूर करने पर पहला ₹99 भुगतान आज होगा।"
-AUTOPAY_SET = "AutoPay चालू है। अगला ₹99 भुगतान {date} को होगा।"
-AUTOPAY_ON = "AutoPay चालू है। Razorpay से पुष्टि मिलने पर आपका प्लान अपडेट होगा।"
-AUTOPAY_ATTENTION = "AutoPay की स्थिति देखने के लिए FinBoy में Plan खोलें।"
-AUTOPAY_UNAVAILABLE = "अभी नया AutoPay चालू नहीं हो सकता।"
+AUTOPAY_BUTTON = "भुगतान कर आगे बढ़ें"
+PAYMENT_PRICE = "FinBoy Premium ₹99 प्रति माह है।"
+AUTOPAY_SET = "आपकी सदस्यता सेट है। अगला ₹99 भुगतान {date} को होगा।"
+AUTOPAY_ON = "सदस्यता सेट है। Razorpay से भुगतान की पुष्टि मिलने पर प्लान अपडेट होगा।"
+AUTOPAY_ATTENTION = "भुगतान में समस्या है। सदस्यता देखने के लिए FinBoy में Plan खोलें।"
+AUTOPAY_UNAVAILABLE = "अभी भुगतान उपलब्ध नहीं है।"
 
 
 # The evening check-in (docs/evening-round/contract.md), as in english.py.
@@ -714,6 +710,6 @@ def weekly(spent: str, category: str, amount: str, change: str) -> str:
     )
 
 
-AUTOPAY_TRIAL_ENDED = "आपका मुफ़्त ट्रायल खत्म हो गया है। WhatsApp डायरी जारी रखने के लिए AutoPay चालू करें।"
+AUTOPAY_TRIAL_ENDED = "आपका मुफ़्त ट्रायल खत्म हो गया है।"
 AUTOPAY_DIARY_PAUSED = "Premium फिर से चालू होने तक आपकी WhatsApp डायरी रुकी है।"
 AUTOPAY_WELCOME = "WhatsApp डायरी 30 दिन मुफ़्त है। फिर यहाँ जारी रखने के लिए Premium ₹99 प्रति माह है।"

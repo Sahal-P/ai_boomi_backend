@@ -52,7 +52,7 @@ export async function openRazorpay(checkout: Checkout): Promise<Confirmation | n
       subscription_id: checkout.subscription_id,
       name: "FinBoy",
       image: new URL("/brand/finboy-icon-192.png", window.location.origin).href,
-      description: "FinBoy Premium · ₹99 monthly AutoPay",
+      description: "FinBoy Premium · ₹99/month",
       theme: { color: "#fed234" },
       handler: (response) => resolve({ ...response, checkout_id: checkout.checkout_id }),
       modal: { ondismiss: () => resolve(null) },

@@ -259,9 +259,9 @@ test.describe("a WhatsApp pay link", () => {
     await expect(page).toHaveURL(/\/pay$/);
     await expect(page.getByText("/ महीना")).toBeVisible();
     api.receipt = "scheduled";
-    await page.getByRole("button", { name: "AutoPay चालू करें · ₹99/महीना" }).click();
+    await page.getByRole("button", { name: "भुगतान कर आगे बढ़ें" }).click();
     await expect(page).toHaveURL(/\/pay\?payment=/);
-    await expect(page.getByRole("heading", { name: "AutoPay तय है" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "सदस्यता तय है" })).toBeVisible();
     expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
       .toEqual({ token: "hi-link", provider: "razorpay" });
   });
