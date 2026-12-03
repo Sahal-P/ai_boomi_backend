@@ -406,6 +406,20 @@ def span_totals(
     return "\n".join(lines), f"{title} में {spoken_money(spent, 'hi')} गए।"
 
 
+def category_totals(*, category: str, today: int, week: int, month: int) -> tuple[str, str]:
+    """ "खाने का कुल खर्च": एक श्रेणी का आज, इस हफ्ते और इस महीने का खर्च."""
+    lines = [
+        f"🏷️ {label(category)}",
+        f"💸 आज {money(today)} · इस हफ्ते {money(week)} · इस महीने {money(month)}",
+    ]
+    return "\n".join(lines), f"इस महीने {label(category)} में {spoken_money(month, 'hi')} गए।"
+
+
+def category_span(*, category: str, title: str, spent: int, count: int) -> tuple[str, str]:
+    lines = [f"🏷️ {label(category)} · {title}", f"💸 {money(spent)} · {count} बातें"]
+    return "\n".join(lines), f"{title}: {label(category)} में {spoken_money(spent, 'hi')} गए।"
+
+
 def balance(
     *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
 ) -> tuple[str, str]:

@@ -425,6 +425,25 @@ def span_totals(
     return "\n".join(lines), f"{title}: {spoken_money(spent, 'en')} went out."
 
 
+def category_totals(*, category: str, today: int, week: int, month: int) -> tuple[str, str]:
+    """ "Friends total", "how much on food": one spending category today, this week and this
+    month (docs/period-questions/contract.md)."""
+    lines = [
+        f"🏷️ {label(category)}",
+        f"💸 Today {money(today)} · This week {money(week)} · This month {money(month)}",
+    ]
+    return "\n".join(lines), f"This month {spoken_money(month, 'en')} went on {label(category)}."
+
+
+def category_span(*, category: str, title: str, spent: int, count: int) -> tuple[str, str]:
+    """ "total Friend today", "outing last 7 days": one spending category in one period."""
+    lines = [
+        f"🏷️ {label(category)} · {title}",
+        f"💸 {money(spent)} · {count} {'entry' if count == 1 else 'entries'}",
+    ]
+    return "\n".join(lines), f"{title}: {spoken_money(spent, 'en')} went on {label(category)}."
+
+
 def balance(
     *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
 ) -> tuple[str, str]:

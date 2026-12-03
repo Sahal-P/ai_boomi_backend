@@ -460,3 +460,19 @@ stays false until the human releases it and decides on the three templates Meta 
 MARKETING. Nothing new is stored but dates, kinds and delivery states; logs carry kinds and
 outcomes only.
 
+
+## Period questions round — 3 December 2026
+
+From main 91e1126 the human asked to fix, properly, what one household's WhatsApp day showed:
+"Outing last 7 day" was saved as ₹7, "Friends 22" was saved with the payee "Friends", and Ask
+totalled that payee (₹22) instead of the category (₹59).
+- Lengths of time ("last 7 days", "पिछले 7 दिन", "കഴിഞ്ഞ 7 ദിവസം") are never amounts. A message whose
+  only number is one is a question.
+- A category word is never a payee; a business such as Swiggy is.
+- One spending category's total is answered by code on WhatsApp and in the advisor.
+- Ask's model gets a `last_n_days` period and reads a category word as a category.
+
+`docs/period-questions/contract.md` supersedes "a category goes to the advisor"
+(`docs/totals-round/contract.md`) only for one spending category's total. One agent on
+feat/finboy-period-questions; no migration, flag or dependency. `pnpm eval:diary` gates the reader.
+Nothing new is stored.

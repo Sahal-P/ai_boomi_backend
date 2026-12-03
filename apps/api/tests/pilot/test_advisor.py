@@ -47,7 +47,7 @@ def advised(household, monkeypatch) -> list[dict]:
 def test_a_question_goes_to_the_advisor_even_on_the_free_plan(household, advised, monkeypatch):
     household.self_serve = True
     monkeypatch.setattr(pilot.premium, "allowed", lambda _conversation: False)
-    assert household.say("How much did I spend on food this week?") is None
+    assert household.say("Why did food cost so much this week?") is None
     assert advised[0]["channel"] == "whatsapp" and advised[0]["display_style"] == "hi"
     assert household.texts() == ["इस हफ़्ते खाने पर ₹420 खर्च हुए।\n\n" + hindi.MEMORY_UPDATED]
 

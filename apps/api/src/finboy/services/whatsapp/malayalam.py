@@ -409,6 +409,20 @@ def span_totals(
     return "\n".join(lines), f"{title}: {spoken_money(spent, 'ml')} പോയി."
 
 
+def category_totals(*, category: str, today: int, week: int, month: int) -> tuple[str, str]:
+    """ "ഭക്ഷണം ആകെ എത്ര": ഒരു വിഭാഗം ഇന്ന്, ഈ ആഴ്ച, ഈ മാസം."""
+    lines = [
+        f"🏷️ {label(category)}",
+        f"💸 ഇന്ന് {money(today)} · ഈ ആഴ്ച {money(week)} · ഈ മാസം {money(month)}",
+    ]
+    return "\n".join(lines), f"ഈ മാസം {label(category)}: {spoken_money(month, 'ml')} പോയി."
+
+
+def category_span(*, category: str, title: str, spent: int, count: int) -> tuple[str, str]:
+    lines = [f"🏷️ {label(category)} · {title}", f"💸 {money(spent)} · {count} എണ്ണം"]
+    return "\n".join(lines), f"{title}, {label(category)}: {spoken_money(spent, 'ml')} പോയി."
+
+
 def balance(
     *, income: int, spent: int, budget: BudgetStatus | None, title: str | None
 ) -> tuple[str, str]:

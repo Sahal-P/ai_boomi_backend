@@ -25,10 +25,15 @@ from finboy.core.config import Settings
 from finboy.core.errors import ProviderUnavailable
 from finboy.services import model_response
 from finboy.services.assistant.language import resolve_style
-from finboy.services.ingestion import dates
+from finboy.services.ingestion import dates, durations
 from finboy.services.ingestion.amounts import AMOUNT_PATTERN
 from finboy.services.ingestion.amounts import parse_amount as rupees
-from finboy.services.ingestion.hindi_numbers import has_sum, only_amount, parse_amount
+from finboy.services.ingestion.hindi_numbers import (
+    find_amounts,
+    has_sum,
+    only_amount,
+    parse_amount,
+)
 from finboy.services.ingestion.types import Category
 from finboy.services.money.budgets import INCOME as NOT_BUDGETED
 from finboy.services.triage import service as triage
@@ -207,7 +212,7 @@ def entry_reading(text: str, today: date) -> Statement | None:
         return None
     text = mask(text)
     said = dates.read_date(text, today, "past")
-    amount = parse_amount(dates.strip(text, said.spans), entry=True)
+    amount = parse_amount(durations.strip(dates.strip(text, said.spans)), entry=True)
     if amount is None:
         return None
     return Statement(
@@ -260,6 +265,13 @@ def _name(phrase: str | None, text: str) -> str | None:
     if not name or re.search(r"\d|₹|रुपय|रुपए|രൂപ", name) or len(name) > 60:
         return None
     return name
+
+
+def _payee(phrase: str | None, text: str) -> str | None:
+    """Who was paid, as said. A category word ("Friends 22", "food 50", "राशन 300") says what the
+    money was for, not who got it, so it is never saved as a payee; a business is ("Swiggy")."""
+    name = _name(phrase, text)
+    return None if name is None or categories.generic(name) is not None else name
 
 
 DATE_WORD = r"(?:तारीख|tarikh|tareekh|തീയതി|തിയതി|തീയ്യതി)"
@@ -341,7 +353,9 @@ def _phrase_amount(phrase: str) -> int | None:
 
 
 def _without_dates(text: str, today: date, direction: dates.Direction) -> str:
-    return dates.strip(text, dates.read_date(text, today, direction).spans)
+    """The text with its dates and lengths of time blanked out, for reading amounts: neither
+    "january 1" nor "last 7 days" is ever an amount."""
+    return durations.strip(dates.strip(text, dates.read_date(text, today, direction).spans))
 
 
 def _ground(reading: StatementReading, text: str, today: date) -> Statement:
@@ -377,7 +391,7 @@ def _ground(reading: StatementReading, text: str, today: date) -> Statement:
     return Statement(
         reading.type,
         amount,
-        counterparty=_name(reading.counterparty, text),
+        counterparty=_payee(reading.counterparty, text),
         mode=reading.mode,
         day=_past_day(reading.day_phrase, text, today),
         category=reading.category or "other",
@@ -429,7 +443,7 @@ def _ground_all(reading: StatementReading, text: str, today: date) -> list[State
             Statement(
                 item.type,
                 amount,
-                counterparty=_name(item.counterparty, text),
+                counterparty=_payee(item.counterparty, text),
                 mode=reading.mode,
                 day=_past_day(item.day_phrase or reading.day_phrase, text, today),
                 category=item.category or "other",
@@ -461,7 +475,7 @@ def _listed(
             Statement(
                 match.type if match is not None else reading.type,  # type: ignore[arg-type]
                 amount,
-                counterparty=_name(match.counterparty, part) if match is not None else None,
+                counterparty=_payee(match.counterparty, part) if match is not None else None,
                 mode=reading.mode,
                 day=_past_day(
                     (match.day_phrase if match is not None else None) or reading.day_phrase,
@@ -508,7 +522,7 @@ def _rules(text: str, today: date) -> Statement:
         said = dates.read_date(text, today, "future")
         return Statement(
             "due",
-            parse_amount(dates.strip(text, said.spans)),
+            parse_amount(durations.strip(dates.strip(text, said.spans))),
             category="loan_emi",
             due_date=said.day,
             date_problem=said.problem,
@@ -528,6 +542,14 @@ def _rules(text: str, today: date) -> Statement:
     return Statement("unclear")
 
 
+def asks_about_a_length(text: str, today: date) -> bool:
+    """ "outing last 7 day", "पिछले 7 दिन का खर्च", "കഴിഞ്ഞ 7 ദിവസത്തെ ചെലവ്": a message whose only
+    number is a length of time states no payment, so it is a question, read without a model."""
+    if BANK_SMS.search(text) or not durations.spans(text):
+        return False
+    return not find_amounts(_without_dates(text, today, "past"), entry=True)
+
+
 def read_statement(text: str, settings: Settings, today: date) -> Statement:
     """The first statement of a message (quick add on the website reads one at a time)."""
     return read_statements(text, settings, today)[0]
@@ -539,6 +561,8 @@ def read_statements(text: str, settings: Settings, today: date) -> list[Statemen
     if QUESTION.search(text) and not BANK_SMS.search(text):
         return [Statement("question")]
     text = mask(text)
+    if asks_about_a_length(text, today):
+        return [Statement("question")]
     provider = settings.entry_parser_provider
     api_key = settings.ai_key(provider)
     model = settings.ai_model(provider, settings.openai_assistant_model)
@@ -565,7 +589,7 @@ def _fast(sort: triage.Sorted, text: str, today: date) -> list[Statement] | None
     if kind in {"question", "other"}:
         return [Statement("question" if kind == "question" else "unclear")]
     said = dates.read_date(text, today, "past")
-    amount = parse_amount(dates.strip(text, said.spans), entry=True)
+    amount = parse_amount(durations.strip(dates.strip(text, said.spans)), entry=True)
     if amount is None or BANK_SMS.search(text):
         return None
     chosen = sort.pick("category")

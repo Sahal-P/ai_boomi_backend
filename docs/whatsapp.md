@@ -724,6 +724,24 @@ See `docs/evening-round/contract.md`.
   - On Sunday, the week's summary replaces it.
   - It is the only unasked message that day, and it pauses after 7 check-ins in a row get no reply.
 
+## Lengths of time and category totals (3 December 2026)
+
+See `docs/period-questions/contract.md`.
+
+- **Lengths of time.** "last 7 days", "3 months", "पिछले 7 दिन" and "കഴിഞ്ഞ 7 ദിവസം" are never
+  amounts.
+  - "Outing last 7 day" asks a question, and code reads it as one.
+  - "milk 30 days 1800" is ₹1,800.
+  - "maid 200 day" and "rent 500 month" keep their amounts.
+- **Category words are not payees.** "Friends 22" saves ₹22 under Friends & outings with no payee.
+  "Swiggy 300" keeps Swiggy.
+- **One category's total.** Code answers these from the engine, with no model:
+  - "Friends total", "total Friend today", "food this week" and "outing last 7 days";
+  - "खाने का कुल खर्च" and "ഭക്ഷണം ആകെ എത്ര".
+
+  With no period, the reply gives the category today, this week and this month. Payees,
+  businesses, two categories and money coming in still go to Ask.
+
 ## Set up Premium from WhatsApp
 
 Eligible households see a short hint after their first saved entry. Sending `Premium` or
