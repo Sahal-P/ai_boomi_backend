@@ -375,6 +375,36 @@ test.describe("the WhatsApp signup trial", () => {
     });
   }
 
+  test("shows a verified trial when Razorpay stays on its processing screen", async ({ page, api }) => {
+    await page.route("https://checkout.razorpay.com/v1/checkout.js", async (route) => {
+      await route.fulfill({
+        contentType: "text/javascript",
+        body: `
+          window.Razorpay = class {
+            open() {
+              const modal = document.createElement("dialog");
+              modal.textContent = "Processing your payment";
+              document.body.append(modal);
+              modal.showModal();
+            }
+          };
+        `,
+      });
+    });
+    api.receipt = "pending";
+    await page.goto("/pay#en-link");
+    await page.getByRole("button", { name: "Start My Free Trial" }).click();
+    await expect(page.getByRole("dialog")).toContainText("Processing your payment");
+    await expect.poll(() => api.requests.some(({ path }) => path === "/api/v1/billing/receipt")).toBe(true);
+
+    // FinBoy sees the verified mandate through its webhook while the SDK sends no callback.
+    api.receipt = "scheduled";
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByRole("heading", { name: "Trial started" })).toBeVisible();
+    expect(api.requests.filter(({ path }) => path.endsWith("/link/checkout"))).toHaveLength(1);
+    expect(api.requests.some(({ path }) => path.endsWith("/checkout/confirm"))).toBe(false);
+  });
+
   test("shows a refreshed payment date and waits for a new tap", async ({ page, api }) => {
     await interceptRazorpay(page, true);
     await page.goto("/pay#en-link");

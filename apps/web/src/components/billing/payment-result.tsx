@@ -12,7 +12,11 @@ const LONGEST_DELAY = 5_000;
 const GIVE_UP_AFTER = 60_000;
 
 /** Polls one payment until Razorpay's answer is known: fast at first, then backing off. */
-export function useReceipt(paymentId: string | null, onPaid?: () => void) {
+export function useReceipt(
+  paymentId: string | null,
+  onPaid?: () => void,
+  waitMs = GIVE_UP_AFTER,
+) {
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [waitedLong, setWaitedLong] = useState(false);
   // The latest callback, so a parent re-rendering never restarts the polling below.
@@ -39,7 +43,7 @@ export function useReceipt(paymentId: string | null, onPaid?: () => void) {
       } catch (error) {
         if (isAbort(error) || controller.signal.aborted) return;
       }
-      if (Date.now() - started > GIVE_UP_AFTER) {
+      if (Date.now() - started > waitMs) {
         setWaitedLong(true);
         return;
       }
@@ -51,7 +55,7 @@ export function useReceipt(paymentId: string | null, onPaid?: () => void) {
       controller.abort();
       if (timer) clearTimeout(timer);
     };
-  }, [paymentId]);
+  }, [paymentId, waitMs]);
   return { receipt, waitedLong };
 }
 

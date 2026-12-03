@@ -4,7 +4,7 @@ import { Camera, CircleCheck, FileText, LoaderCircle, Lock, MessageCircle, Messa
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { PaymentResult } from "@/components/billing/payment-result";
+import { PaymentResult, useReceipt } from "@/components/billing/payment-result";
 import { Brand } from "@/components/brand";
 import { ProblemNotice } from "@/components/feedback/problem-notice";
 import { Button } from "@/components/ui/button";
@@ -69,12 +69,14 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
   const [link, setLink] = useState<PayLink | null>(null);
   const [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [openTrial, setOpenTrial] = useState<{ id: string; waitMs: number } | null>(null);
   const [useWhatsApp, setUseWhatsApp] = useState(false);
   const [reviewDate, setReviewDate] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const language: PayLanguage = link?.language ?? "en";
   const words = PAY_WORDS[language];
   const trialWords = TRIAL_OFFER_WORDS[language];
+  const trialOffer = link?.trial_offer;
   const expired = refused || (token === null && !payment);
 
   useEffect(() => {
@@ -94,6 +96,12 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     return () => controller.abort();
   }, [token, payment]);
 
+  // Returning from a UPI app can leave Razorpay's modal open without a browser callback.
+  // The signed webhook can verify the trial independently. A full navigation removes the modal.
+  useReceipt(openTrial?.id ?? null, () => {
+    if (openTrial) window.location.replace(`/pay?payment=${openTrial.id}`);
+  }, openTrial?.waitMs);
+
   async function pay() {
     if (!token) return;
     setBusy(true);
@@ -101,7 +109,11 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     setReviewDate(false);
     try {
       await loadRazorpay();
-      const checkout = await startLinkCheckout(token, useWhatsApp, link?.trial_offer?.token);
+      const checkout = await startLinkCheckout(token, useWhatsApp, trialOffer?.token);
+      if (trialOffer) {
+        const untilExpiry = Date.parse(trialOffer.expires_at) - Date.now();
+        setOpenTrial({ id: checkout.checkout_id, waitMs: Math.max(0, untilExpiry) + 60_000 });
+      }
       const authorization = await openRazorpay(checkout);
       if (!authorization) return;
       try {
@@ -119,6 +131,7 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
         }
       } else setProblem(describeProblem(error, words.failedTitle));
     } finally {
+      setOpenTrial(null);
       setBusy(false);
     }
   }
@@ -129,7 +142,6 @@ function PayPage({ token, payment }: { token: string | null | undefined; payment
     ? `https://wa.me/${link.whatsapp_number}`
     : null;
 
-  const trialOffer = link?.trial_offer;
   const phoneOption = link?.can_prefill_whatsapp && (
     <label className="flex items-start gap-2 text-sm">
       <input
