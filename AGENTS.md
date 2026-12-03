@@ -471,6 +471,7 @@ totalled that payee (₹22) instead of the category (₹59).
 - A category word is never a payee; a business such as Swiggy is.
 - One spending category's total is answered by code on WhatsApp and in the advisor.
 - Ask's model gets a `last_n_days` period and reads a category word as a category.
+- A due that names two dates always asks which one, whatever date the model copied.
 
 `docs/period-questions/contract.md` supersedes "a category goes to the advisor"
 (`docs/totals-round/contract.md`) only for one spending category's total. One agent on

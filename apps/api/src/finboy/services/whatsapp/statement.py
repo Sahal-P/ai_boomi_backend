@@ -293,10 +293,15 @@ def _due_date(due_day: int | None, today: date) -> date | None:
 
 
 def _due_when(reading: StatementReading, text: str, today: date) -> dates.DateRead:
-    """A due's date: the model's copied day phrase, else the message, else its day number."""
+    """A due's date: the model's copied day phrase, else the message, else its day number. A
+    message that names two dates ("pay 400 on 5 jan or 10 jan") stays ambiguous whichever one the
+    model copied, so FinBoy asks instead of saving one of them."""
+    whole = dates.read_date(text, today, "future")
+    if whole.problem == "ambiguous":
+        return whole
     said = dates.read_date(_literal(reading.day_phrase, text), today, "future")
     if not said.said:
-        said = dates.read_date(text, today, "future")
+        said = whole
     if said.said or reading.due_day is None:
         return said
     if re.search(rf"\b{reading.due_day}(?:st|nd|rd|th)?\b|{DATE_WORD}", text):

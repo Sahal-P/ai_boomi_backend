@@ -85,6 +85,16 @@ def test_dues_get_their_next_date_only_when_a_day_is_said() -> None:
     assert unsaid.due_date is None, "a model-supplied day that was never said is dropped"
 
 
+@pytest.mark.parametrize("phrase", ["on 5 jan", "10 jan", None])
+def test_a_due_that_names_two_dates_asks_whichever_one_the_model_copied(
+    phrase: str | None,
+) -> None:
+    due = reading(type="due", amount_phrase="400", counterparty=None, day_phrase=phrase, due_day=5)
+    grounded = statement._ground(due, "pay 400 on 5 jan or 10 jan", TODAY)
+    assert (grounded.kind, grounded.amount_minor) == ("due", 40000)
+    assert (grounded.due_date, grounded.date_problem) == (None, "ambiguous")
+
+
 @pytest.mark.parametrize(
     ("text", "kind"),
     [

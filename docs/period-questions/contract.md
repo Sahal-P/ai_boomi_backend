@@ -63,6 +63,12 @@ The household asked for its Friends & outings total four ways in one day:
 - "last 2 weeks", "पिछले 2 हफ्ते" and "കഴിഞ്ഞ 2 ആഴ്ച" end today.
 - A possessive, as in "today's total", reads as its period.
 
+### A due with two dates asks
+- The release gate's DeepSeek run found "pay 400 on 5 jan or 10 jan" saved for 5 Jan about half
+  the time, on the live release as well. The reader trusted the date phrase the model copied.
+- The reader now reads the whole message first. When it names two different dates, the due asks
+  which one, whatever date the model copied. A list of dues keeps each item's own date.
+
 ### Ask's model
 - **Periods.** Its period gains `last_n_days` (2 to 366), and code works out the dates.
 - **Payees.** `find_payments` reads a payee that names a category as that category, and says so.
@@ -82,7 +88,7 @@ Nothing new is stored. Logs are unchanged: events and counts, never text, payees
 ## Checks
 - **Unit tests:**
   - lengths of time: `tests/ingestion/test_durations.py`;
-  - the reader: `tests/pilot/test_statement.py`;
+  - the reader, including a due with two dates: `tests/pilot/test_statement.py`;
   - totals, with the household's questions replayed: `tests/assistant/test_totals.py` and
     `tests/pilot/test_totals.py`;
   - Ask's tools: `tests/advisor/test_tools.py`.
