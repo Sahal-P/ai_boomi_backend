@@ -781,4 +781,10 @@ AUTOPAY_WELCOME = (
 )
 
 START_TRIAL_BUTTON = "Start My Free Trial"
-START_TRIAL_MESSAGE = "Start your 30-day FinBoy Premium trial. It renews at ₹99/month afterward."
+START_TRIAL_MESSAGE = (
+    "*Try FinBoy Premium FREE for 30 days 💛*\n\n"
+    "Track your expenses, understand your spending and take control of your money "
+    "— right here on WhatsApp.\n\n"
+    "30 days free, then ₹99/month. Cancel anytime.\n\n"
+    "₹5 refundable payment verification may apply."
+)
