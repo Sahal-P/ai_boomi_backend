@@ -731,3 +731,6 @@ AUTOPAY_DIARY_PAUSED = (
     "Premium വീണ്ടും സജീവമാകുന്നത് വരെ നിങ്ങളുടെ WhatsApp ഡയറി താൽക്കാലികമായി നിർത്തിയിരിക്കുന്നു."
 )
 AUTOPAY_WELCOME = "WhatsApp ഡയറി 30 ദിവസം സൗജന്യം. തുടർന്ന് ഇവിടെ തുടരാൻ Premium മാസം ₹99."
+
+START_TRIAL_BUTTON = "സൗജന്യ ട്രയൽ തുടങ്ങൂ"
+START_TRIAL_MESSAGE = "30 ദിവസത്തെ സൗജന്യ FinBoy Premium ട്രയൽ തുടങ്ങൂ. തുടർന്ന് മാസം ₹99."

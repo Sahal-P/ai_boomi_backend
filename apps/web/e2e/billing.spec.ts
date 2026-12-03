@@ -290,7 +290,7 @@ test.describe("a WhatsApp pay link", () => {
     await page.goto(`/pay?payment=${payment}`);
     await expect(page.getByRole("link", { name: "WhatsApp पर वापस जाएँ" }).first()).toHaveAttribute(
       "href",
-      "https://wa.me/919000000099?text=Premium",
+      "https://wa.me/919000000099",
     );
   });
 });
@@ -343,4 +343,57 @@ test("the pages Razorpay checks are public, linked from each other and fit a pho
   await page.goto("/pricing");
   await expect(page.getByRole("region", { name: "Premium" })).toContainText("₹99 a month");
   await expect(page.getByRole("region", { name: "Free" })).toContainText("₹0");
+});
+
+test.describe("the WhatsApp signup trial", () => {
+  test.use({ scenario: { authRequired: true, signedIn: false, plan: "awaiting-trial" } });
+
+  for (const [language, label, started] of [
+    ["en", "Start My Free Trial", "Trial started"],
+    ["hi", "मेरा मुफ़्त ट्रायल शुरू करें", "मुफ़्त ट्रायल शुरू हो गया"],
+    ["ml", "സൗജന്യ ട്രയൽ തുടങ്ങൂ", "ട്രയൽ തുടങ്ങി"],
+  ] as const) {
+    test(`shows the ${language} trial terms and verifies setup`, async ({ page, api }) => {
+      await interceptRazorpay(page);
+      api.receipt = "scheduled";
+      await page.goto(`/pay#${language}-link`);
+      const main = page.locator("main");
+      await expect(main).toHaveAttribute("lang", language);
+      await expect(main.getByRole("listitem")).toHaveCount(3);
+      const date = new Intl.DateTimeFormat(`${language}-IN`, {
+        dateStyle: "long", timeStyle: "short", timeZone: "Asia/Kolkata",
+      }).format(new Date(api.trialOffer.first_charge_at));
+      const button = main.getByRole("button", { name: label });
+      await expect(button).toHaveAccessibleDescription(new RegExp(date.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+      await expect(page.getByText(/₹5.*₹99/)).toBeVisible();
+      expect(await main.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await button.click();
+      await expect(page.getByRole("heading", { name: started })).toBeVisible();
+      await expect(page.locator('a[href="https://wa.me/919000000099"]')).toBeVisible();
+      expect(api.requests.find((item) => item.path === "/api/v1/billing/link/checkout")?.body)
+        .toEqual({ token: `${language}-link`, provider: "razorpay", trial_offer: api.trialOffer.token });
+    });
+  }
+
+  test("shows a refreshed payment date and waits for a new tap", async ({ page, api }) => {
+    await interceptRazorpay(page, true);
+    await page.goto("/pay#en-link");
+    const button = page.getByRole("button", { name: "Start My Free Trial" });
+    await expect(button).toHaveAccessibleDescription(/25 December 2026/);
+    api.trialOffer = {
+      token: "refreshed-trial-offer",
+      expires_at: "2026-11-26T10:00:00+05:30",
+      first_charge_at: "2026-12-26T10:00:00+05:30",
+    };
+    await button.click();
+    await expect(page.getByRole("status")).toContainText("Review the new payment date");
+    await expect(button).toHaveAccessibleDescription(/26 December 2026/);
+    const checkouts = () => api.requests.filter((item) => item.path === "/api/v1/billing/link/checkout");
+    expect(checkouts()).toHaveLength(1);
+    await button.click();
+    await expect(button).toBeEnabled();
+    expect(checkouts()).toHaveLength(2);
+    expect(checkouts()[1]?.body).toMatchObject({ trial_offer: "refreshed-trial-offer" });
+    expect(api.requests.some((item) => item.path.endsWith("/checkout/confirm"))).toBe(false);
+  });
 });

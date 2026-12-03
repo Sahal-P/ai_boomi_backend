@@ -316,3 +316,95 @@ def test_checkout_prefill_requires_the_matching_signed_in_household(cleanup, mon
         result = matching.post(url + "/checkout", json=consent)
         assert result.json()["prefill_contact"] == "+" + FIRST
         assert "no-store" in result.headers["Cache-Control"]
+
+
+@pytest.mark.parametrize(
+    ("command", "words", "language"),
+    [("english", english, "en"), ("hindi", hindi, "hi"), ("ml", malayalam, "ml")],
+)
+def test_direct_whatsapp_signup_waits_for_trial_setup(cleanup, command, words, language):
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={"billing_checkout_enabled": True, "whatsapp_trial_setup_required": True}
+    )
+    phone = Phone(pg, settings, config, FIRST)
+    (welcome,) = phone.say("Hi FinBoy")
+    assert welcome["url_button"][0] == english.START_TRIAL_BUTTON
+    assert phone.say(command)
+    for replies in (phone.say("today"), *(media(phone, k) for k in ("audio", "image", "document"))):
+        (offer,) = replies
+        label, url = offer["url_button"]
+        assert label == words.START_TRIAL_BUTTON and len(label) <= 20
+        with pg() as session:
+            holder = links.read(session, settings, url.split("#", 1)[1])
+            assert holder.user_id == phone.household()
+            assert holder.language == language
+    with TestClient(create_app(settings)) as browser:
+        sign_in_with_whatsapp(browser, phone)
+        assert browser.post("/api/v1/auth/whatsapp/complete").status_code == 200
+        plan = browser.get("/api/v1/auth/session").json()["plan"]
+        assert plan["state"] == "free" and plan["awaiting_trial"]
+        assert browser.get("/api/v1/money/summary").status_code == 200
+    assert phone.say("stop")
+    assert phone.say("start")
+    with pg() as session:
+        now = datetime.now(UTC)
+        end = now.replace(microsecond=0) + timedelta(days=30)
+        enrollment = RazorpayEnrollment(
+            user_id=phone.household(),
+            subscription_id="sub_" + uuid4().hex,
+            plan_id="plan_Fake",
+            status="created",
+            started_via="link",
+            expires_at=now + timedelta(hours=2),
+            first_charge_at=end,
+            starts_trial=True,
+        )
+        session.add(enrollment)
+        checkout.apply_snapshot(
+            session,
+            enrollment,
+            razorpay.SubscriptionState(
+                id=enrollment.subscription_id,
+                plan_id=enrollment.plan_id,
+                status="authenticated",
+                quantity=1,
+                start_at=int(end.timestamp()),
+            ),
+            now,
+        )
+        session.commit()
+    assert phone.say("english")
+    assert phone.say("milk 50")[0]["text"].startswith("✅ Saved")
+
+
+def test_web_whatsapp_signup_keeps_the_existing_trial(cleanup):
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={"billing_checkout_enabled": True, "whatsapp_trial_setup_required": True}
+    )
+    phone = Phone(pg, settings, config, SECOND)
+    with TestClient(create_app(settings)) as browser:
+        sign_in_with_whatsapp(browser, phone)
+        assert browser.post("/api/v1/auth/whatsapp/complete").status_code == 200
+    assert phone.say("milk 200")[0]["text"].startswith("✅ Saved")
+    with pg() as session:
+        user = session.get(User, phone.household())
+        assert not user.trial_requires_setup
+        assert plans.plan_for(session, settings, user.id).state == "trial"
+
+
+def test_fresh_handset_rollout_only_changes_the_selected_signup(cleanup):
+    settings, pg, config = cleanup
+    settings = billing(settings).model_copy(
+        update={
+            "billing_checkout_enabled": True,
+            "whatsapp_trial_setup_required": True,
+            "whatsapp_trial_setup_tester_hash": config.digest("sender", FIRST),
+        }
+    )
+    tester = Phone(pg, settings, config, FIRST)
+    other = Phone(pg, settings, config, SECOND)
+    assert tester.say("Hi FinBoy")[0]["url_button"][0] == english.START_TRIAL_BUTTON
+    assert "url_button" not in other.say("Hi FinBoy")[0]
+    assert other.say("milk 30")[0]["text"].startswith("✅ Saved")

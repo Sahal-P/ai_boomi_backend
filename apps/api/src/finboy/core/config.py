@@ -179,6 +179,10 @@ class Settings(BaseSettings):
     billing_checkout_enabled: bool = False
     billing_launch_date: date | None = None
     billing_owner_included: bool = True
+    whatsapp_trial_setup_required: bool = False
+    whatsapp_trial_setup_tester_hash: str | None = Field(
+        default=None, pattern=r"^[a-f0-9]{64}$", repr=False
+    )
     whatsapp_trial_gate: Literal["off", "tester", "all"] = "off"
     whatsapp_trial_gate_household_id: UUID | None = None
     razorpay_mode: Literal["test", "live"] = "test"

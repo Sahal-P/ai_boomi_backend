@@ -87,6 +87,7 @@ export function PaymentResult({
   onPage = false,
   words = {
     paid: "You're on Premium",
+    trialStarted: "Trial started",
     paidThrough: (date: string) => `Paid through ${date}.`,
     autopay: "AutoPay is on — it renews by itself.",
     done: "Done",
@@ -113,6 +114,7 @@ export function PaymentResult({
   onPage?: boolean;
   words?: {
     paid: string;
+    trialStarted: string;
     paidThrough: (date: string) => string;
     autopay: string;
     done: string;
@@ -155,7 +157,7 @@ export function PaymentResult({
         <DrawnCheck />
         <div className="min-w-0 flex-1">
           <h2 className={onPage ? "text-[2.5rem] leading-[1.05] font-extrabold tracking-[-0.045em]" : "text-2xl font-extrabold tracking-[-0.045em]"}>
-            {scheduled ? words.scheduled : words.paid}
+            {receipt.trial_started ? words.trialStarted : scheduled ? words.scheduled : words.paid}
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-sunflower-ink">
             {scheduled && receipt.first_charge_at ? words.scheduledFor(formatDate(receipt.first_charge_at)) : (

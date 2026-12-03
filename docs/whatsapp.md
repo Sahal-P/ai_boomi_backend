@@ -739,3 +739,11 @@ diary cards. The next normal inbound message after the trial receives an **Unloc
 existing mandate gets a payment-status or recovery reply. Existing records and account
 controls stay accessible on the web. Sign-in, STOP/START, and language and privacy controls
 remain available in chat. The gate sends no messages at the moment a trial expires.
+
+### Start a trial from WhatsApp
+
+When `WHATSAPP_TRIAL_SETUP_REQUIRED` is enabled, households signing up directly in WhatsApp
+get a localized Start My Free Trial button in chat. Until Razorpay verifies setup, the diary
+is paused and web sign-in, Free features and account controls remain available. The offer shows
+the first ₹99 billing date in IST. The switch defaults to off. See
+[WhatsApp signup trial](subscription-round/razorpay.md#whatsapp-signup-trial).

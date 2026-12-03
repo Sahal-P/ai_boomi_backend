@@ -22,6 +22,8 @@ def household(**changes: object) -> SimpleNamespace:
         "created_at": SIGNED_UP,
         "consented_at": SIGNED_UP,
         "trial_end_override": None,
+        "trial_requires_setup": False,
+        "activated_trial_ends_at": None,
     }
     values.update(changes)
     return SimpleNamespace(**values)

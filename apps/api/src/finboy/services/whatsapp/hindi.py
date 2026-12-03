@@ -719,3 +719,6 @@ TRIAL_CHECKOUT_BODY = (
 TRIAL_CHECKOUT_BUTTON = "प्रीमियम पाएं"
 AUTOPAY_DIARY_PAUSED = "Premium फिर से चालू होने तक आपकी WhatsApp डायरी रुकी है।"
 AUTOPAY_WELCOME = "WhatsApp डायरी 30 दिन मुफ़्त है। फिर यहाँ जारी रखने के लिए Premium ₹99 प्रति माह है।"
+
+START_TRIAL_BUTTON = "मुफ़्त ट्रायल शुरू"
+START_TRIAL_MESSAGE = "FinBoy Premium का 30 दिन का मुफ़्त ट्रायल शुरू करें। उसके बाद ₹99 प्रति माह।"

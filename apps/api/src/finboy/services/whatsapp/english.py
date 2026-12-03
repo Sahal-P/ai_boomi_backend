@@ -779,3 +779,6 @@ AUTOPAY_DIARY_PAUSED = "Your WhatsApp diary is paused until Premium is active ag
 AUTOPAY_WELCOME = (
     "Your WhatsApp diary is free for 30 days. After that, continue here with Premium at ₹99/month."
 )
+
+START_TRIAL_BUTTON = "Start My Free Trial"
+START_TRIAL_MESSAGE = "Start your 30-day FinBoy Premium trial. It renews at ₹99/month afterward."

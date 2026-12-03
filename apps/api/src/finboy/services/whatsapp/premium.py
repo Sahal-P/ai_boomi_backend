@@ -79,10 +79,14 @@ def diary_gate_enabled(conversation: Conversation) -> bool:
 
 
 def paused_diary_plan(conversation: Conversation) -> plans.Plan | None:
-    if not diary_gate_enabled(conversation):
+    if not conversation.self_serve or not conversation.settings.billing_enabled:
         return None
     plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
-    return plan if plan.state == "free" else None
+    return (
+        plan
+        if plan.state == "free" and (plan.trial_requires_setup or diary_gate_enabled(conversation))
+        else None
+    )
 
 
 def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str | None:
@@ -92,7 +96,7 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
     now = datetime.now(UTC)
     plan = paused or plans.plan_for(session, settings, user_id, now)
     prefix = ""
-    if paused is not None:
+    if paused is not None and not plan.awaiting_trial:
         prefix = (
             words.AUTOPAY_DIARY_PAUSED if plan.paid_through else words.AUTOPAY_TRIAL_ENDED
         ) + "\n\n"
@@ -112,8 +116,12 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
     if not can_offer(conversation) or not plan.can_pay(now):
         return conversation.done(conversation.send(prefix + words.AUTOPAY_UNAVAILABLE))
     trial_ended = paused is not None and plan.paid_through is None
-    text = words.TRIAL_CHECKOUT_BODY if trial_ended else prefix + words.PAYMENT_PRICE
-    button = words.TRIAL_CHECKOUT_BUTTON if trial_ended else words.AUTOPAY_BUTTON
+    if plan.awaiting_trial:
+        text, button = words.START_TRIAL_MESSAGE, words.START_TRIAL_BUTTON
+    elif trial_ended:
+        text, button = words.TRIAL_CHECKOUT_BODY, words.TRIAL_CHECKOUT_BUTTON
+    else:
+        text, button = prefix + words.PAYMENT_PRICE, words.AUTOPAY_BUTTON
     conversation.binding.last_language = conversation.language
     sent = conversation.reply(
         session,
@@ -162,7 +170,7 @@ def nudge(conversation: Conversation) -> None:
     session.rollback()
     now = datetime.now(UTC)
     plan = plans.plan_for(session, conversation.settings, user_id, now)
-    if plan.state == "free" and diary_gate_enabled(conversation):
+    if plan.state == "free" and (plan.trial_requires_setup or diary_gate_enabled(conversation)):
         return
     due = stage(plan, now)
     profile = session.get(BillingProfile, user_id)

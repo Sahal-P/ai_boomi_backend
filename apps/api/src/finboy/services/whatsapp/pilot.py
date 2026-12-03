@@ -281,12 +281,28 @@ def begin(conversation: Conversation, *, welcome: bool) -> tuple[bool, str | Non
         return False, conversation.done(conversation.send(words.FULL), "signup_full")
     if conversation.self_serve:
         user = conversation.session.get(User, binding.user_id, with_for_update=True)
+        chat_signup = (
+            user is not None and user.consented_at is None and user.joined_via == "whatsapp"
+        )
         if user is None or not households.agree(conversation.session, conversation.settings, user):
             conversation.session.rollback()
             return False, conversation.done(conversation.send(words.FULL), "signup_full")
+        tester = conversation.settings.whatsapp_trial_setup_tester_hash
+        if (
+            chat_signup
+            and conversation.settings.whatsapp_trial_setup_required
+            and (tester is None or tester == binding.sender_hash)
+        ):
+            user.trial_requires_setup = True
     binding.consented_at = datetime.now(UTC)
     _note_kept(conversation)
     conversation.session.commit()
+    if (
+        conversation.self_serve
+        and (paused := premium.paused_diary_plan(conversation))
+        and paused.awaiting_trial
+    ):
+        return False, premium.show(conversation, paused=paused)
     if not welcome:
         return True, None
     welcome_text = words.WELCOME
