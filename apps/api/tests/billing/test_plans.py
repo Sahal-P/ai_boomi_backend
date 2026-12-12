@@ -201,8 +201,9 @@ def test_pay_links_die_with_the_session_epoch(session: MagicMock) -> None:
 def test_pay_links_expire_and_cannot_be_forged() -> None:
     settings = billing_settings(web_session_key=Fernet.generate_key().decode())
     fernet = Fernet(session_key(settings))
+    # Fernet ages a link by the real clock, not NOW: a week and a day before this moment.
     stale = fernet.encrypt_at_time(
-        f"{links.PREFIX}{uuid4()}:3:en".encode(), int(NOW.timestamp()) - 8 * 24 * 3600
+        f"{links.PREFIX}{uuid4()}:3:en".encode(), int(datetime.now(UTC).timestamp()) - 8 * 24 * 3600
     ).decode()
     other_purpose = fernet.encrypt(f"finboy:user:v2:{uuid4()}:3".encode()).decode()
     forged = Fernet(Fernet.generate_key()).encrypt(f"{links.PREFIX}{uuid4()}:3:en".encode())

@@ -807,3 +807,16 @@ START_TRIAL_MESSAGE = (
     "30 days free, then ₹99/month. Cancel anytime.\n\n"
     "₹5 refundable payment verification may apply."
 )
+
+# A WhatsApp signup's free entries before its trial (docs/whatsapp.md): typed or spoken, so this
+# welcome leaves out photos, which wait for the trial.
+WELCOME_BEFORE_TRIAL = (
+    "Thank you! 🙏 Now just send me what you spend.\n"
+    "👉 Try it now: send *chai 20*\n"
+    "🎤 Or say it in a voice note\n"
+    "I'll save it at once and show you ✅"
+)
+FREE_ENTRIES_USED = "You've used your free entries. Start your free trial, then send this again."
+FREE_ENTRIES_PHOTO = (
+    "📷 Photos are read once your free trial starts. For now, type or say it, like *chai 20*."
+)

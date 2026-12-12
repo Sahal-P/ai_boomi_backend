@@ -761,7 +761,21 @@ remain available in chat. The gate sends no messages at the moment a trial expir
 ### Start a trial from WhatsApp
 
 When `WHATSAPP_TRIAL_SETUP_REQUIRED` is enabled, households signing up directly in WhatsApp
-get a localized Start My Free Trial button in chat. Until Razorpay verifies setup, the diary
-is paused and web sign-in, Free features and account controls remain available. The offer shows
-the first ₹99 billing date in IST. The switch defaults to off. See
+try the diary before they start the trial, then get a localized Start My Free Trial button in
+chat. Until Razorpay verifies setup, web sign-in, Free features and account controls remain
+available. The offer shows the first ₹99 billing date in IST. The switch defaults to off. See
 [WhatsApp signup trial](subscription-round/razorpay.md#whatsapp-signup-trial).
+
+- **Free entries:** the diary saves the first `WHATSAPP_TRIAL_FREE_ENTRIES` (default 2) typed
+  or spoken entries. Their welcome leaves out photos.
+- **Invitation:** Start My Free Trial follows the first saved entry's card once. It uses the
+  slot the evening check-in's offer takes after the trial starts.
+- **Photos and statements:** they wait for the trial. A photo's reply says to type or say the
+  entry instead.
+- **After the free entries:**
+  - new entries, questions and check-ups get the button, with a line to send them again once
+    the trial starts;
+  - a voice note waits before it is downloaded;
+  - the cards already sent still take Undo, Amount, Category and typed fixes.
+- **Counting:** every record counts in any status, so Undo doesn't give an entry back.
+- **`WHATSAPP_TRIAL_FREE_ENTRIES=0`:** pauses the diary from the first message, as before.

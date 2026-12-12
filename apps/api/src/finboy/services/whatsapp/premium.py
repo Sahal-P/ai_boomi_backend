@@ -12,9 +12,12 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
+from sqlalchemy import func, select
+
 from finboy.core.clock import IST
 from finboy.db.models.billing import BillingProfile
 from finboy.db.models.core import User
+from finboy.db.models.ledger import Transaction
 from finboy.services.billing import checkout, links, plans
 
 if TYPE_CHECKING:
@@ -25,12 +28,12 @@ REPLIES = {"audio": "PREMIUM_VOICE", "image": "PREMIUM_PHOTO", "document": "PREM
 
 
 def allowed(conversation: Conversation) -> bool:
-    """Pilot households and the owner always are; self-serve households while on Premium."""
+    """Pilot households and the owner always are; self-serve households while on Premium, and a
+    free entry's voice note from one that waits to start its trial."""
     if not conversation.self_serve:
         return True
-    return plans.plan_for(
-        conversation.session, conversation.settings, conversation.binding.user_id
-    ).premium
+    plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    return plan.premium or (plan.awaiting_trial and free_message(conversation))
 
 
 def pay_link(conversation: Conversation) -> str:
@@ -63,6 +66,48 @@ def can_start(conversation: Conversation) -> bool:
     return plan.can_pay(datetime.now(UTC))
 
 
+def awaiting_trial(conversation: Conversation) -> plans.Plan | None:
+    """The plan of a household that signed up in WhatsApp and hasn't started its trial yet."""
+    if not conversation.self_serve or not conversation.settings.billing_enabled:
+        return None
+    plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
+    return plan if plan.awaiting_trial else None
+
+
+def entries_made(conversation: Conversation) -> int:
+    """The household's records in any status, so Undo can't hand a free entry back."""
+    count = conversation.session.scalar(
+        select(func.count())
+        .select_from(Transaction)
+        .where(Transaction.user_id == conversation.binding.user_id)
+    )
+    return count or 0
+
+
+def free_message(conversation: Conversation) -> bool:
+    """Whether this message reaches the diary of a household waiting to start its trial.
+
+    Typed messages and taps always do, so its cards keep taking fixes; the diary itself pauses
+    new entries and questions once the free entries are used (`entries_used_up`). A voice note
+    is heard before it is read, so it waits then too. Photos and statements wait for the trial.
+    """
+    free = conversation.settings.whatsapp_trial_free_entries
+    kind = conversation.question.kind
+    if free < 1 or kind not in {"text", "button", "audio"}:
+        return False
+    return kind != "audio" or entries_made(conversation) < free
+
+
+def entries_used_up(conversation: Conversation) -> plans.Plan | None:
+    """The plan once a household waiting to start its trial has used its free entries."""
+    plan = awaiting_trial(conversation)
+    if plan is None or entries_made(conversation) < (
+        conversation.settings.whatsapp_trial_free_entries
+    ):
+        return None
+    return plan
+
+
 def diary_gate_enabled(conversation: Conversation) -> bool:
     settings = conversation.settings
     return (
@@ -82,11 +127,9 @@ def paused_diary_plan(conversation: Conversation) -> plans.Plan | None:
     if not conversation.self_serve or not conversation.settings.billing_enabled:
         return None
     plan = plans.plan_for(conversation.session, conversation.settings, conversation.binding.user_id)
-    return (
-        plan
-        if plan.state == "free" and (plan.trial_requires_setup or diary_gate_enabled(conversation))
-        else None
-    )
+    if plan.state != "free" or (plan.awaiting_trial and free_message(conversation)):
+        return None
+    return plan if plan.trial_requires_setup or diary_gate_enabled(conversation) else None
 
 
 def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str | None:
@@ -117,7 +160,8 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         return conversation.done(conversation.send(prefix + words.AUTOPAY_UNAVAILABLE))
     trial_ended = paused is not None and plan.paid_through is None
     if plan.awaiting_trial:
-        text, button = words.START_TRIAL_MESSAGE, words.START_TRIAL_BUTTON
+        lead = _waiting_line(conversation) if paused is not None else ""
+        text, button = lead + words.START_TRIAL_MESSAGE, words.START_TRIAL_BUTTON
     elif trial_ended:
         text, button = words.TRIAL_CHECKOUT_BODY, words.TRIAL_CHECKOUT_BUTTON
     else:
@@ -133,6 +177,47 @@ def show(conversation: Conversation, *, paused: plans.Plan | None = None) -> str
         url_button=(button, pay_link(conversation)),
     )
     return conversation.done(sent)
+
+
+def _waiting_line(conversation: Conversation) -> str:
+    """Why the diary of a household waiting to start its trial didn't take this message: its free
+    entries are used, or a photo waits for the trial while typed and spoken entries are free.
+    With no free entries the button needs no reason, as before they existed."""
+    free = conversation.settings.whatsapp_trial_free_entries
+    if free < 1:
+        return ""
+    if entries_made(conversation) >= free:
+        return conversation.words.FREE_ENTRIES_USED + "\n\n"
+    if conversation.question.kind == "image":
+        return conversation.words.FREE_ENTRIES_PHOTO + "\n\n"
+    return ""
+
+
+def invite(conversation: Conversation) -> bool:
+    """After the reply: while a household waits to start its trial, the slot after a saved
+    entry's card is the trial's. Start My Free Trial follows its first saved entry, once.
+    True keeps the evening check-in's one-time offer for after the trial starts."""
+    plan = awaiting_trial(conversation)
+    if plan is None:
+        return False
+    if not (conversation.saved and conversation.first_saved and can_offer(conversation)):
+        return True
+    session, words = conversation.session, conversation.words
+    enrollment = checkout.open_enrollment(session, conversation.binding.user_id)
+    if not plan.can_pay(datetime.now(UTC)) or (enrollment and enrollment.status != "created"):
+        return True  # checkout is already under way
+    conversation.binding.last_language = conversation.language
+    conversation.reply(
+        session,
+        conversation.config,
+        conversation.client,
+        conversation.receipt,
+        conversation.question,
+        text=words.START_TRIAL_MESSAGE,
+        url_button=(words.START_TRIAL_BUTTON, pay_link(conversation)),
+        offer=True,
+    )
+    return True
 
 
 def refuse(conversation: Conversation, reply: str) -> str | None:

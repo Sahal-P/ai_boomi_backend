@@ -742,3 +742,16 @@ START_TRIAL_MESSAGE = (
     "30 दिन मुफ़्त, फिर ₹99 प्रति माह। कभी भी रद्द करें।\n\n"
     "भुगतान की पुष्टि के लिए ₹5 काटे जा सकते हैं। यह रकम वापस कर दी जाएगी।"
 )
+
+# A WhatsApp signup's free entries before its trial (docs/whatsapp.md): typed or spoken, so this
+# welcome leaves out photos, which wait for the trial.
+WELCOME_BEFORE_TRIAL = (
+    "धन्यवाद! 🙏 अब जो भी खर्च हो, बस यहाँ भेज दीजिए।\n"
+    "👉 अभी आज़माइए: *चाय 20* भेजिए\n"
+    "🎤 या बोलकर वॉइस नोट भेजिए\n"
+    "मैं तुरंत जोड़कर दिखा दूँगा ✅"
+)
+FREE_ENTRIES_USED = "आपकी मुफ़्त एंट्रियाँ पूरी हो गईं। मुफ़्त ट्रायल शुरू करके इसे दोबारा भेजिए।"
+FREE_ENTRIES_PHOTO = (
+    "📷 मुफ़्त ट्रायल शुरू होने के बाद फ़ोटो पढ़ी जाएँगी। अभी लिखकर या बोलकर भेजिए, जैसे *चाय 20*।"
+)

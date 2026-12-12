@@ -53,6 +53,14 @@ def test_every_language_defines_the_same_copy_name_for_name() -> None:
 
 
 @pytest.mark.parametrize("module", MODULES, ids=lambda module: module.__name__.split(".")[-1])
+def test_the_welcome_before_a_trial_only_leaves_out_photos(module: ModuleType) -> None:
+    lines = module.WELCOME.split("\n")
+    kept = [line for line in lines if not line.startswith("📸")]
+    assert len(kept) == len(lines) - 1
+    assert module.WELCOME_BEFORE_TRIAL.split("\n") == kept
+
+
+@pytest.mark.parametrize("module", MODULES, ids=lambda module: module.__name__.split(".")[-1])
 def test_buttons_fit_whatsapp_in_every_language(module: ModuleType) -> None:
     for name in BUTTONS:
         title = getattr(module, name)

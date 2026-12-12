@@ -134,6 +134,8 @@ class Conversation:
     carded: bool = False
     # This message saved an entry and its card went out (the evening check-in is offered after).
     saved: bool = False
+    # Those were the household's first saved entries (Start My Free Trial may follow them).
+    first_saved: bool = False
 
     @property
     def language(self) -> Language:
@@ -306,7 +308,10 @@ def begin(conversation: Conversation, *, welcome: bool) -> tuple[bool, str | Non
     if not welcome:
         return True, None
     welcome_text = words.WELCOME
-    if premium.diary_gate_enabled(conversation):
+    if premium.awaiting_trial(conversation) is not None:
+        # Its free entries are typed or spoken; photos wait for the trial (docs/whatsapp.md).
+        welcome_text = words.WELCOME_BEFORE_TRIAL
+    elif premium.diary_gate_enabled(conversation):
         welcome_text += "\n\n" + words.AUTOPAY_WELCOME
     sent = conversation.send(welcome_text)
     if sent:
@@ -326,7 +331,8 @@ def handle(conversation: Conversation) -> str | None:
             conversation.question.text
         ):
             premium.nudge(conversation)
-        evening.offer(conversation)
+        if not premium.invite(conversation):
+            evening.offer(conversation)
     return error
 
 
@@ -373,7 +379,12 @@ def _handle(conversation: Conversation) -> str | None:
         finished, error = _finish_waiting(conversation, waiting, text)
         if finished:
             return error
+    # A household waiting to start its trial has used its free entries: the cards it has still
+    # take fixes below, while check-ups, new entries and questions get Start My Free Trial.
+    used_up = premium.entries_used_up(conversation)
     summary = cfo.asked(text)
+    if summary is not None and used_up is not None:
+        return premium.show(conversation, paused=used_up)
     if summary is not None:
         return summary(conversation)
     advising = conversation.settings.advisor_enabled
@@ -387,6 +398,8 @@ def _handle(conversation: Conversation) -> str | None:
     typed = categories.exact(text) if picking is not None else None
     if picking is not None and typed is not None:
         return _set_category(conversation, picking, typed)
+    if used_up is not None and fixing is None:
+        return premium.show(conversation, paused=used_up)
     bare = only_amount(text) if fixing is None else None
     if bare is not None:
         return _ask_item(conversation, bare)
@@ -401,6 +414,8 @@ def _handle(conversation: Conversation) -> str | None:
         settled, error = _settle_fix(conversation, fixing, reading, text)
         if settled:
             return error
+        if used_up is not None:  # not the card's fix after all, so new work waits for the trial
+            return premium.show(conversation, paused=used_up)
     # "kuri 300" or "200 rs shop" only records money: save it rather than ask the advisor,
     # which can't (docs/whatsapp.md, "Missing amounts").
     entry = statement.as_entry(reading, text, today_ist())
@@ -842,8 +857,13 @@ def _first_saved(conversation: Conversation, *, cards: int, saved: int, length: 
     )
     if confirmed != saved:
         return ""
+    conversation.first_saved = True
     line = "\n\n" + conversation.words.FIRST_SAVED
-    if premium.can_offer(conversation) and premium.can_start(conversation):
+    if (
+        premium.awaiting_trial(conversation) is None  # Start My Free Trial follows instead
+        and premium.can_offer(conversation)
+        and premium.can_start(conversation)
+    ):
         line += "\n" + conversation.words.AUTOPAY_HINT
     # A card with buttons holds at most 1,024 characters.
     return line if length + len(line) <= 1024 else ""
