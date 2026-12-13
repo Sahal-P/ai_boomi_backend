@@ -73,6 +73,15 @@ WELCOME = (
 WELCOME_SPEECH = (
     "Thank you! Try it now: send chai twenty, or just say what you spent. I save it at once."
 )
+# Someone with no entries yet who wrote "ok", "hi" or "how does this work"
+# (docs/first-day-round/contract.md).
+HOW_TO = (
+    "I keep your money diary 📒\n"
+    "👉 Just send what you spend, like *chai 20*\n"
+    "🎤 Or say it in a voice note\n"
+    "Send *today* any time to see today's total."
+)
+HOW_TO_SPEECH = "Just tell me what you spend, like chai twenty. I keep the account for you."
 FIRST_SAVED = (
     "🎉 Your first entry is saved! Send each spend like this.\n"
     'Send "this month" to see your month, or "food budget 5000" to set a budget.'

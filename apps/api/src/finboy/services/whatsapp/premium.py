@@ -11,13 +11,16 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
+from uuid import UUID
 
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from finboy.core.clock import IST
+from finboy.core.config import Settings
 from finboy.db.models.billing import BillingProfile
 from finboy.db.models.core import User
-from finboy.db.models.ledger import Transaction
+from finboy.db.models.ledger import EmailSource, SourceEvent, Transaction
 from finboy.services.billing import checkout, links, plans
 
 if TYPE_CHECKING:
@@ -75,13 +78,51 @@ def awaiting_trial(conversation: Conversation) -> plans.Plan | None:
 
 
 def entries_made(conversation: Conversation) -> int:
-    """The household's records in any status, so Undo can't hand a free entry back."""
-    count = conversation.session.scalar(
-        select(func.count())
-        .select_from(Transaction)
-        .where(Transaction.user_id == conversation.binding.user_id)
+    return entries_of(conversation.session, conversation.binding.user_id)
+
+
+def entries_of(session: Session, user_id: UUID) -> int:
+    """The free entries a household has used (docs/first-day-round/contract.md).
+
+    Each WhatsApp diary message that saved something counts once, however many items it listed.
+    Any other record counts on its own. Undone ones still count, so Undo can't hand an entry back.
+    """
+    diary = session.execute(
+        select(EmailSource.provider_message_id, SourceEvent.transaction_id)
+        .join(SourceEvent, SourceEvent.email_source_id == EmailSource.id)
+        .where(
+            EmailSource.user_id == user_id,
+            EmailSource.source == "whatsapp_voice",
+            SourceEvent.transaction_id.is_not(None),
+        )
+    ).all()
+    # A message of several items is saved as "<message ID>#1", "#2", ... (pilot._record_many).
+    messages = {message_id.split("#", 1)[0] for message_id, _ in diary}
+    records = session.scalar(
+        select(func.count()).select_from(Transaction).where(Transaction.user_id == user_id)
     )
-    return count or 0
+    return len(messages) + max((records or 0) - len({record for _, record in diary}), 0)
+
+
+def diary_paused(session: Session, settings: Settings, user_id: UUID) -> bool:
+    """Whether a typed or spoken entry from this household would wait for its trial now: a
+    WhatsApp sign-up that used its free entries, or one whose trial ended without a plan. The
+    evening check-in skips such a household (docs/first-day-round/contract.md)."""
+    if not settings.billing_enabled:
+        return False
+    plan = plans.plan_for(session, settings, user_id)
+    if plan.state != "free":
+        return False
+    if plan.awaiting_trial:
+        free = settings.whatsapp_trial_free_entries
+        return free < 1 or entries_of(session, user_id) >= free
+    return plan.trial_requires_setup or (
+        settings.whatsapp_trial_gate == "all"
+        or (
+            settings.whatsapp_trial_gate == "tester"
+            and user_id == settings.whatsapp_trial_gate_household_id
+        )
+    )
 
 
 def free_message(conversation: Conversation) -> bool:
@@ -194,18 +235,18 @@ def _waiting_line(conversation: Conversation) -> str:
 
 
 def invite(conversation: Conversation) -> bool:
-    """After the reply: while a household waits to start its trial, the slot after a saved
-    entry's card is the trial's. Start My Free Trial follows its first saved entry, once.
-    True keeps the evening check-in's one-time offer for after the trial starts."""
+    """After the reply: Start My Free Trial follows a waiting household's first saved entry,
+    once, in the reply's offer slot. Returns whether it took that slot, so the evening
+    check-in's offer takes the next one (docs/first-day-round/contract.md)."""
     plan = awaiting_trial(conversation)
-    if plan is None:
+    if plan is None or not (
+        conversation.saved and conversation.first_saved and can_offer(conversation)
+    ):
         return False
-    if not (conversation.saved and conversation.first_saved and can_offer(conversation)):
-        return True
     session, words = conversation.session, conversation.words
     enrollment = checkout.open_enrollment(session, conversation.binding.user_id)
     if not plan.can_pay(datetime.now(UTC)) or (enrollment and enrollment.status != "created"):
-        return True  # checkout is already under way
+        return False  # checkout is already under way
     conversation.binding.last_language = conversation.language
     conversation.reply(
         session,
@@ -217,7 +258,7 @@ def invite(conversation: Conversation) -> bool:
         url_button=(words.START_TRIAL_BUTTON, pay_link(conversation)),
         offer=True,
     )
-    return True
+    return True  # the slot is used, whether or not Meta took the message
 
 
 def refuse(conversation: Conversation, reply: str) -> str | None:

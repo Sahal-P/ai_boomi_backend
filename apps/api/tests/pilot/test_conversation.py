@@ -278,7 +278,7 @@ def test_unclear_messages_and_missing_amounts_are_explained_not_guessed(
 
     monkeypatch.setattr(pilot.capture, "record_voice", MagicMock(side_effect=AssertionError))
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [Statement("unclear")])
-    assert household.say("नमस्ते") is None and household.texts()[-1] == hindi.UNCLEAR
+    assert household.say("कल बारिश हुई") is None and household.texts()[-1] == hindi.UNCLEAR
     monkeypatch.setattr(pilot.statement, "read_statements", lambda *_args: [Statement("spent")])
     assert household.say("दूधवाले को पैसे दिए") == "amount_unclear"
     assert household.texts()[-1] == hindi.AMOUNT_MISSING

@@ -62,6 +62,7 @@ from finboy.services.whatsapp import (
     hindi,
     malayalam,
     missing_amount,
+    openers,
     premium,
     prompts,
     reminders,
@@ -331,8 +332,9 @@ def handle(conversation: Conversation) -> str | None:
             conversation.question.text
         ):
             premium.nudge(conversation)
-        if not premium.invite(conversation):
-            evening.offer(conversation)
+        # Start My Free Trial follows a waiting household's first entry; the evening check-in
+        # is offered after it either way (docs/first-day-round/contract.md).
+        evening.offer(conversation, after_invitation=premium.invite(conversation))
     return error
 
 
@@ -400,6 +402,13 @@ def _handle(conversation: Conversation) -> str | None:
         return _set_category(conversation, picking, typed)
     if used_up is not None and fixing is None:
         return premium.show(conversation, paused=used_up)
+    if (
+        question.kind in {"text", "audio"}
+        and fixing is None
+        and openers.opener(text)
+        and premium.entries_made(conversation) == 0
+    ):
+        return _how_to(conversation)
     bare = only_amount(text) if fixing is None else None
     if bare is not None:
         return _ask_item(conversation, bare)
@@ -562,6 +571,13 @@ def _learn(conversation: Conversation, reading: statement.Statement) -> None:
         conversation.note = conversation.words.MEMORY_UPDATED
 
 
+def _how_to(conversation: Conversation) -> str | None:
+    """How FinBoy works, for a household with no entries yet whose message was an opener: "ok",
+    "hi", "FinBoy", "how does this work" (docs/first-day-round/contract.md)."""
+    logger.info("diary.how_to", extra={"stage": conversation.question.kind})
+    return _say(conversation, conversation.words.HOW_TO, conversation.words.HOW_TO_SPEECH)
+
+
 def _say(conversation: Conversation, text: str, spoken: str, error: str | None = None):
     conversation.session.rollback()
     sent = conversation.send(text)
@@ -593,6 +609,10 @@ def _heard(conversation: Conversation) -> str:
         )
         if heard.detected_language in WORDS:
             conversation.heard = heard.detected_language
+        elif speech.script_language("ml", text) == "ml":
+            # No single language was reported, but only Malayalam is written: reply as to typed
+            # Malayalam. Devanagari isn't trusted this way (docs/first-day-round/contract.md).
+            conversation.heard = "ml"
     if not 1 <= len(text.strip()) <= 2000:
         raise ProviderUnavailable("invalid_audio")
     return text

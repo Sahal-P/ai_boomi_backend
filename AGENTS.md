@@ -477,3 +477,27 @@ totalled that payee (₹22) instead of the category (₹59).
 (`docs/totals-round/contract.md`) only for one spending category's total. One agent on
 feat/finboy-period-questions; no migration, flag or dependency. `pnpm eval:diary` gates the reader.
 Nothing new is stored.
+
+## First-day round — 13 December 2026
+
+From release f178f4d the human asked to fix, properly and without breaking anything, what the 11–13
+December click-to-WhatsApp ad cohort (97 households, 3 AutoPay trials) showed:
+- A household's WhatsApp messages are answered one at a time, in arrival order. A second entry sent
+  while the first was being read had failed and gone unanswered. A message that fails before any
+  reply now gets "please send it again".
+- A voice transcript in a script FinBoy can't read is heard once more in Malayalam or Hindi.
+  `gpt-transcribe`'s reported language counts only in its script, so a Malayalam speaker never
+  gets a Hindi reply.
+- Households waiting to start their trial are offered the evening check-in after Start My Free
+  Trial. They get no check-in while their entries wait for the trial.
+- With no entries yet, "ok", "hi", "FinBoy" or "how does this work" get a how-to with no model call.
+  "Malayalathil para" and the like choose a language.
+- A free entry is a message, however many items it lists.
+- A click-to-WhatsApp ad's ID is recorded as where a new household came from. The click ID and the
+  ad's words are never kept.
+
+`docs/first-day-round/contract.md` supersedes the free-entries "every record counts" rule and the
+"offer after the trial" slot rule only as documented there. One agent on feat/finboy-first-day;
+backend only; no migration, flag or dependency; integration tests on the disposable `finboy_test`.
+Logs carry outcomes, stages and exception types, never message text, transcripts, ad words or
+click IDs.

@@ -155,7 +155,7 @@ def test_a_malayalam_voice_note_is_heard_in_malayalam_and_read_back(kerala, monk
 
 def test_unclear_and_missing_amounts_are_explained_in_malayalam(kerala, monkeypatch) -> None:
     # The rules reader: no model is configured in tests.
-    assert kerala.say("നമസ്കാരം") is None and kerala.texts()[-1] == malayalam.UNCLEAR
+    assert kerala.say("ഇന്നലെ മഴ പെയ്തു") is None and kerala.texts()[-1] == malayalam.UNCLEAR
     assert kerala.say("പാൽക്കാരന് കൊടുത്തു") == "amount_unclear"
     assert kerala.texts()[-1] == malayalam.AMOUNT_MISSING and kerala.spoken[-1] == "ml"
     # The answer can be a Malayalam number word on its own.
